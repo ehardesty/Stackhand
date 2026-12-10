@@ -478,6 +478,11 @@ fn service_input(
     commands: &CommandReceiver,
     pending_input: &mut Option<PendingInput>,
 ) -> Result<bool> {
+    // A blocked input item must not hold back a resize.
+    if let Some(geometry) = commands.take_resize() {
+        state.resize(geometry)?;
+        return Ok(true);
+    }
     if let Some(pending) = pending_input.take() {
         match writer.try_enqueue_with_completion(&pending.data, pending.completion.as_ref()) {
             Ok(()) => {

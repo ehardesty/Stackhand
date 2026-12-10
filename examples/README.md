@@ -92,6 +92,39 @@ bound. Select `noisy` to see the truncation warning. Then stop or restart
 
 The example is intentionally noisy. Press `Ctrl-Q` when the check is complete.
 
+### `layout.yaml`
+
+This Project checks the adaptive layout. The Process list sits beside the
+console when the window has at least 144 columns and at least four columns per
+row. Otherwise it sits above the console. `size-watch` and `size-probe` print
+their size and a full-width ruler when they start and after every resize. A
+ruler that wraps or stops short means the child has the wrong size. Rulers
+printed before a resize can reflow, so check the newest one.
+
+Manual checks:
+
+1. In a wide, short window, confirm that the Process list is on the left and
+   the newest `size-watch` ruler fills the console exactly.
+2. Narrow the window or make it taller until the list moves above the console.
+   Confirm that `size-watch` prints a new report and the ruler still fits.
+3. Select `log-stream`, resize across the breakpoint, then drag over a Logs
+   line. Confirm that the selection starts on the line under the pointer.
+4. With `log-stream` selected, resize across the breakpoint. Then select
+   `size-watch` and confirm that it prints a report for the new size.
+5. Start or restart `size-probe` after a resize. Confirm that its `started`
+   report already shows the current console size.
+
+To test exact sizes, start the Project in a detached tmux session, attach to it
+from a large terminal, and resize it from another shell:
+
+```sh
+tmux new-session -d -s layout -x 250 -y 25 "cargo run -- examples/layout.yaml"
+tmux attach -t layout
+tmux resize-window -t layout -x 120 -y 40   # stacked
+tmux resize-window -t layout -x 250 -y 25   # side by side
+tmux kill-session -t layout
+```
+
 ## Current limits
 
 These examples are for the current macOS prototype. Windows is not supported.

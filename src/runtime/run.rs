@@ -370,19 +370,9 @@ impl OwnedRun {
             return Err(ResizeRejected::Stopping);
         }
         match self.inner.as_ref() {
-            Some(RunInner::Pty { session, .. }) => match session.resize(geometry) {
-                Ok(()) => Ok(()),
-                Err(SessionInputRejection::Stopping) => Err(ResizeRejected::Stopping),
-                Err(SessionInputRejection::Backpressure {
-                    attempted_bytes,
-                    pending_bytes,
-                    limit_bytes,
-                }) => Err(ResizeRejected::Backpressure {
-                    attempted_bytes,
-                    pending_bytes,
-                    limit_bytes,
-                }),
-            },
+            Some(RunInner::Pty { session, .. }) => session
+                .resize(geometry)
+                .map_err(|_| ResizeRejected::Stopping),
             _ => Err(ResizeRejected::Unsupported),
         }
     }

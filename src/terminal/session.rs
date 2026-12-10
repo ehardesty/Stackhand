@@ -251,10 +251,10 @@ impl TerminalSession {
         Ok(PasteRequest::new(request_id, completion_rx))
     }
 
+    /// Request a terminal size. A newer request replaces an unapplied one.
+    /// Rejected only with [`InputRejection::Stopping`].
     pub fn resize(&self, geometry: TerminalGeometry) -> Result<(), InputRejection> {
-        self.commands
-            .try_send(TerminalCommand::Resize(geometry))
-            .map_err(Into::into)
+        self.commands.resize(geometry).map_err(Into::into)
     }
 
     pub fn scroll_lines(&self, delta: isize) {

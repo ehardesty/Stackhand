@@ -191,15 +191,26 @@ impl OuterTerminal {
         Ok(())
     }
 
+    /// The current host terminal size. Read it once per frame and pass it to
+    /// [`Self::draw`], so frame preparation and painting use one layout.
+    pub(crate) fn screen(&mut self) -> Result<Rect> {
+        match self.raw.size() {
+            Ok((cols, rows)) => Ok(Rect::new(0, 0, cols, rows)),
+            Err(error) => {
+                self.quiesce();
+                Err(error).context("could not draw host terminal")
+            }
+        }
+    }
+
     pub(crate) fn draw(
         &mut self,
+        area: Rect,
         cursor: Option<OwnedCursorState>,
         phase: RenderPhase,
         render: impl FnOnce(&mut ratatui::Frame<'_>),
     ) -> Result<()> {
         let result = (|| -> Result<()> {
-            let (cols, rows) = self.raw.size()?;
-            let area = Rect::new(0, 0, cols, rows);
             if self.terminal.get_frame().area() != area {
                 self.terminal.resize(area)?;
             }

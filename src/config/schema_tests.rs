@@ -15,7 +15,7 @@ fn checked_in_example_projects_load() {
         })
         .collect::<Vec<_>>();
     paths.sort();
-    assert_eq!(paths.len(), 5, "every documented example is checked");
+    assert_eq!(paths.len(), 6, "every documented example is checked");
 
     for path in paths {
         let yaml = fs::read_to_string(&path).expect("the example YAML reads");

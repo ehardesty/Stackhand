@@ -12,12 +12,6 @@ pub enum ResizeRejected {
     Unsupported,
     /// The Run is shutting down; resize requests are no longer admitted.
     Stopping,
-    /// The bounded terminal command queue cannot admit the resize.
-    Backpressure {
-        attempted_bytes: usize,
-        pending_bytes: usize,
-        limit_bytes: usize,
-    },
 }
 
 /// The configured semantic shutdown ladder for one Run.

@@ -80,6 +80,21 @@ impl TerminalState {
         Ok(self.terminal.compress(CompressionMode::Incremental)?)
     }
 
+    /// Resize Ghostty and the child PTY together.
+    pub fn resize(&mut self, geometry: TerminalGeometry) -> Result<()> {
+        self.terminal
+            .resize(geometry.cols(), geometry.rows(), 0, 0)?;
+        (self.resizer)(geometry.cols(), geometry.rows()).map_err(|error| {
+            anyhow!(
+                "PTY resize to {}x{} failed: {error}",
+                geometry.cols(),
+                geometry.rows()
+            )
+        })?;
+        self.geometry = geometry;
+        Ok(())
+    }
+
     pub fn apply_command(
         &mut self,
         command: TerminalCommand,
@@ -110,19 +125,6 @@ impl TerminalState {
                         None
                     }
                 });
-            }
-            TerminalCommand::Resize(geometry) => {
-                self.terminal
-                    .resize(geometry.cols(), geometry.rows(), 0, 0)?;
-                (self.resizer)(geometry.cols(), geometry.rows()).map_err(|error| {
-                    anyhow!(
-                        "PTY resize to {}x{} failed: {error}",
-                        geometry.cols(),
-                        geometry.rows()
-                    )
-                })?;
-                self.geometry = geometry;
-                return Ok(None);
             }
             TerminalCommand::Scroll(delta) => {
                 self.terminal.scroll_viewport(ScrollViewport::Delta(delta));

@@ -25,7 +25,6 @@ pub enum TerminalCommand {
         data: Vec<u8>,
         completion: CompletionSender<PasteCompletion>,
     },
-    Resize(TerminalGeometry),
     Scroll(isize),
     ScrollTo(usize),
     ScrollBatch(Arc<CoalescedScroll>),
@@ -47,7 +46,6 @@ impl TerminalCommand {
             Self::Mouse(_) => 64,
             Self::Raw(data) => data.len(),
             Self::Paste { data, .. } => data.len().saturating_add(PASTE_FRAMING_BYTES),
-            Self::Resize(_) => 4,
             Self::Scroll(_) | Self::ScrollTo(_) | Self::ScrollBatch(_) => {
                 std::mem::size_of::<isize>()
             }
@@ -175,17 +173,42 @@ pub struct CommandGate {
     sender: Mutex<Option<CommandSender>>,
     budget: ByteBudget,
     status: Arc<CommandStatus>,
+    resize: Arc<PendingResize>,
 }
 
 pub struct CommandReceiver {
     receiver: Receiver<TerminalCommand>,
     budget: ByteBudget,
+    resize: Arc<PendingResize>,
+}
+
+/// The newest requested terminal size. A size is state, not a queued input
+/// item: a newer request replaces an unapplied one, and a full command queue
+/// never rejects it.
+#[derive(Default)]
+struct PendingResize(Mutex<Option<TerminalGeometry>>);
+
+impl PendingResize {
+    fn set(&self, geometry: TerminalGeometry) {
+        *self
+            .0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(geometry);
+    }
+
+    fn take(&self) -> Option<TerminalGeometry> {
+        self.0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .take()
+    }
 }
 
 impl CommandGate {
     pub fn new() -> (Self, CommandReceiver) {
         let (sender, receiver) = crossbeam_channel::bounded(COMMAND_QUEUE_SLOTS);
         let budget = ByteBudget::new(COMMAND_QUEUE_BYTES);
+        let resize = Arc::new(PendingResize::default());
         (
             Self {
                 sender: Mutex::new(Some(CommandSender {
@@ -194,9 +217,28 @@ impl CommandGate {
                 })),
                 budget: budget.clone(),
                 status: Arc::new(CommandStatus::default()),
+                resize: Arc::clone(&resize),
             },
-            CommandReceiver { receiver, budget },
+            CommandReceiver {
+                receiver,
+                budget,
+                resize,
+            },
         )
+    }
+
+    /// Request a terminal size. The owner applies the newest request before
+    /// its next queued command. Rejected only once the gate is closed.
+    pub fn resize(&self, geometry: TerminalGeometry) -> Result<(), CommandRejection> {
+        let guard = self
+            .sender
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if guard.is_none() {
+            return Err(CommandRejection::Stopping);
+        }
+        self.resize.set(geometry);
+        Ok(())
     }
 
     pub fn try_send(&self, command: TerminalCommand) -> Result<(), CommandRejection> {
@@ -304,11 +346,33 @@ impl CommandReceiver {
     pub fn complete(&self, command_bytes: usize) {
         self.budget.release(command_bytes);
     }
+
+    pub fn take_resize(&self) -> Option<TerminalGeometry> {
+        self.resize.take()
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_full_command_queue_never_rejects_a_resize_and_the_newest_size_wins() {
+        let (gate, receiver) = CommandGate::new();
+        gate.try_send(TerminalCommand::Raw(vec![0; COMMAND_QUEUE_BYTES]))
+            .unwrap();
+        assert!(gate.try_send(TerminalCommand::Raw(vec![1])).is_err());
+
+        let stacked = TerminalGeometry::new(118, 24).unwrap();
+        let wide = TerminalGeometry::new(151, 22).unwrap();
+        gate.resize(stacked).unwrap();
+        gate.resize(wide).unwrap();
+        assert_eq!(receiver.take_resize(), Some(wide));
+        assert_eq!(receiver.take_resize(), None);
+
+        gate.close();
+        assert_eq!(gate.resize(stacked), Err(CommandRejection::Stopping));
+    }
 
     #[test]
     fn reservation_stays_live_until_the_owner_completes_the_command() {

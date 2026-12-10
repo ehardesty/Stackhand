@@ -5,9 +5,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use crate::geometry::TerminalGeometry;
 use crate::runtime::outcome::ResizeRejected;
 use crate::terminal::{
-    CopyRequest, InputRejection as SessionInputRejection, OwnedTerminalScrollbar,
-    OwnedTerminalSnapshot, PasteRejection, PasteRequest, SelectionDirection, TerminalEvent,
-    TerminalMetrics, TerminalMouseEvent, TerminalSession,
+    CopyRequest, OwnedTerminalScrollbar, OwnedTerminalSnapshot, PasteRejection, PasteRequest,
+    SelectionDirection, TerminalEvent, TerminalMetrics, TerminalMouseEvent, TerminalSession,
 };
 
 use super::InputRejected;
@@ -83,19 +82,9 @@ impl TerminalHandle<'_> {
         if self.admit_input().is_err() {
             return Err(ResizeRejected::Stopping);
         }
-        match self.session.resize(geometry) {
-            Ok(()) => Ok(()),
-            Err(SessionInputRejection::Stopping) => Err(ResizeRejected::Stopping),
-            Err(SessionInputRejection::Backpressure {
-                attempted_bytes,
-                pending_bytes,
-                limit_bytes,
-            }) => Err(ResizeRejected::Backpressure {
-                attempted_bytes,
-                pending_bytes,
-                limit_bytes,
-            }),
-        }
+        self.session
+            .resize(geometry)
+            .map_err(|_| ResizeRejected::Stopping)
     }
 
     pub fn scroll_lines(&self, delta: isize) {

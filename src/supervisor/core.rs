@@ -154,9 +154,9 @@ pub struct FailureSummary {
 pub(crate) struct Core {
     pub(super) project: EffectiveProject,
     pub(super) lifecycles: Vec<ProcessLifecycle>,
-    /// The console pane geometry at startup time; each Run's PTY opens with
-    /// it so children never see a stale default size.
-    initial_geometry: TerminalGeometry,
+    /// The latest settled console pane geometry; each Run's PTY opens with
+    /// it so children never see a stale size.
+    console_geometry: TerminalGeometry,
     pub(super) seam: Box<dyn RunSeam>,
     pub(super) probes: Box<dyn ProbeSeam>,
     pub(super) clock: Arc<dyn Clock>,
@@ -187,7 +187,7 @@ impl Core {
         Self {
             project,
             lifecycles,
-            initial_geometry,
+            console_geometry: initial_geometry,
             seam,
             probes,
             clock,
@@ -203,6 +203,10 @@ impl Core {
             .now()
             .saturating_duration_since(self.epoch)
             .as_millis() as u64
+    }
+
+    pub(crate) fn set_console_geometry(&mut self, geometry: TerminalGeometry) {
+        self.console_geometry = geometry;
     }
 
     pub(crate) fn command(&mut self, command: Command) {
@@ -375,7 +379,7 @@ impl Core {
             transport: match spec.terminal_mode {
                 crate::model::TerminalMode::Pipe => StartTransport::Pipe,
                 crate::model::TerminalMode::Pty => StartTransport::Pty {
-                    initial_geometry: self.initial_geometry,
+                    initial_geometry: self.console_geometry,
                 },
             },
             log_matchers,

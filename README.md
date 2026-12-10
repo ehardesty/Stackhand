@@ -366,6 +366,8 @@ The [`examples`](./examples/) directory contains ready-to-run Projects:
   Dependents.
 - [`output-pressure.yaml`](./examples/output-pressure.yaml): bounded output
   history while control commands remain responsive.
+- [`layout.yaml`](./examples/layout.yaml): the adaptive layout and console
+  sizing across window resizes.
 
 Run an example from the repository root:
 

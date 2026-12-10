@@ -1,0 +1,74 @@
+version: 1
+
+# Exercise the adaptive layout. The Process list moves beside the console when
+# the window has at least 144 columns and at least four columns per row.
+# Otherwise it stacks above the console. Each PTY console prints its size and
+# a full-width ruler when it starts and after every resize. A ruler that wraps
+# or stops short means the child has the wrong size.
+
+groups:
+  Size checks: [size-watch, size-probe]
+  Output: [log-stream]
+  Filler: [idle-a, idle-b, idle-c, idle-d]
+
+processes:
+  # Reports its size at start and after every resize it receives.
+  size-watch:
+    terminal:
+      mode: pty
+    shell: |
+      report() {
+        cols=$(tput cols)
+        printf "\n%s: %s rows x %s cols\n" "$1" "$(tput lines)" "$cols"
+        printf "%${cols}s\n" "" | tr " " "="
+      }
+      trap 'report resized' WINCH
+      report started
+      while :; do
+        sleep 1 &
+        wait $!
+      done
+
+  # Start or restart this Process after a resize. Its first report shows the
+  # size a new Run opens with.
+  size-probe:
+    autostart: false
+    terminal:
+      mode: pty
+    shell: |
+      report() {
+        cols=$(tput cols)
+        printf "\n%s: %s rows x %s cols\n" "$1" "$(tput lines)" "$cols"
+        printf "%${cols}s\n" "" | tr " " "="
+      }
+      trap 'report resized' WINCH
+      report started
+      while :; do
+        sleep 1 &
+        wait $!
+      done
+
+  # Numbered Logs lines for scrolling, search, and mouse selection. Every
+  # tenth line is wide enough to cross a narrow console.
+  log-stream:
+    shell: |
+      n=0
+      while :; do
+        n=$((n + 1))
+        if [ $((n % 10)) -eq 0 ]; then
+          printf "line %05d %s\n" "$n" "$(printf "%180s" "" | tr " " ".")|"
+        else
+          printf "line %05d\n" "$n"
+        fi
+        sleep 0.2
+      done
+
+  # Extra rows make the stacked Process list take more height.
+  idle-a:
+    shell: exec sleep 86400
+  idle-b:
+    shell: exec sleep 86400
+  idle-c:
+    shell: exec sleep 86400
+  idle-d:
+    shell: exec sleep 86400

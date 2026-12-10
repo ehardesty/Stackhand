@@ -11,10 +11,9 @@ use crate::log_view::LogsPrompt;
 use crate::terminal::{OwnedTerminalScrollbar, OwnedTerminalSnapshot};
 
 use super::footer::{VisibleActions, fit_text};
+use super::layout::{pane_inner, project_layout};
 use super::profile_menu::ProjectProfileMenu;
 use super::theme::{LifecycleTone, TERMINAL_THEME};
-
-const FOOTER_HEIGHT: u16 = 1;
 
 /// The active keyboard scope. Stackhand starts in the Process list so
 /// navigation and lifecycle keys work immediately. Only Console sends
@@ -157,28 +156,6 @@ pub struct ProcessRowView {
     pub selected: bool,
 }
 
-/// The one owner of the Project layout rule: a Process list above the
-/// selected console pane, one footer line below. Rendering and interaction
-/// geometry both derive from this.
-pub fn project_layout(area: Rect, process_rows: usize) -> (Rect, Rect, Rect) {
-    let available_height = area.height.saturating_sub(2).max(1);
-    let list_height = (process_rows as u16 + 3)
-        .min((area.height / 3).max(4))
-        .min(available_height);
-    let [list, console_outer, footer] = Layout::vertical([
-        Constraint::Length(list_height),
-        Constraint::Min(1),
-        Constraint::Length(FOOTER_HEIGHT),
-    ])
-    .areas(area);
-    (list, console_outer, footer)
-}
-
-/// The inner area of one bordered pane.
-pub fn pane_inner(pane: Rect) -> Rect {
-    ratatui::widgets::Block::bordered().inner(pane)
-}
-
 /// One line of retained pipe output for rendering. The marker flag keeps
 /// Run-marker identity that flattening to plain strings would lose.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -285,14 +262,6 @@ fn styled_pipe_line(line: &PipeLine) -> ratatui::text::Line<'_> {
         })
         .collect::<Vec<_>>();
     ratatui::text::Line::from(spans)
-}
-
-/// The PTY geometry matching the console pane for a Project with this many
-/// Process rows, using the current terminal size.
-pub fn project_console_geometry(process_rows: usize) -> crate::geometry::TerminalGeometry {
-    let (cols, rows) = crossterm::terminal::size().unwrap_or((80, 24));
-    let (_, pane, _) = project_layout(Rect::new(0, 0, cols, rows), process_rows);
-    crate::geometry::TerminalGeometry::from_pane(pane_inner(pane))
 }
 
 /// The selected Process's console for one frame.
@@ -451,6 +420,11 @@ static EMPTY_CONSOLE: std::sync::LazyLock<OwnedTerminalSnapshot> =
 const PROCESS_METRICS_MIN_WIDTH: u16 = 52;
 const PROCESS_PORTS_MIN_WIDTH: u16 = 44;
 const PROCESS_PORTS_WIDTH: u16 = 18;
+/// Extra Process table width a Profile column needs.
+const PROCESS_PROFILE_ALLOWANCE: u16 = 24;
+/// The Process table width that shows every column, borders excluded.
+pub(super) const PROCESS_TABLE_FULL_WIDTH: u16 =
+    PROCESS_METRICS_MIN_WIDTH + PROCESS_PROFILE_ALLOWANCE + PROCESS_PORTS_WIDTH + 1;
 
 fn render_process_table(
     frame: &mut Frame<'_>,
@@ -580,11 +554,21 @@ fn table_visibility(rows: &[ProcessRowView], width: u16) -> (bool, bool, bool) {
 }
 
 fn table_visibility_for(has_profile: bool, has_ports: bool, width: u16) -> (bool, bool, bool) {
-    let show_ports =
-        has_ports && width >= PROCESS_PORTS_MIN_WIDTH + if has_profile { 24 } else { 0 };
+    let show_ports = has_ports
+        && width
+            >= PROCESS_PORTS_MIN_WIDTH
+                + if has_profile {
+                    PROCESS_PROFILE_ALLOWANCE
+                } else {
+                    0
+                };
     let show_metrics = width
         >= PROCESS_METRICS_MIN_WIDTH
-            + if has_profile { 24 } else { 0 }
+            + if has_profile {
+                PROCESS_PROFILE_ALLOWANCE
+            } else {
+                0
+            }
             + if show_ports {
                 PROCESS_PORTS_WIDTH + 1
             } else {
@@ -1170,29 +1154,6 @@ mod tests {
             })
             .unwrap();
         assert_eq!(state.offset(), 5);
-    }
-
-    #[test]
-    fn the_console_pane_stays_visible_on_small_screens() {
-        let (_, console, footer) = project_layout(Rect::new(0, 0, 20, 6), 8);
-
-        // The table keeps room for its header and one Process while the
-        // Console remains visible above the footer.
-        assert!(console.height >= 1);
-        assert_eq!(console.height + footer.height + 4, 6);
-        assert_eq!(footer.height, FOOTER_HEIGHT);
-    }
-
-    #[test]
-    fn resize_geometry_uses_the_console_pane_not_the_full_screen() {
-        let area = Rect::new(0, 0, 100, 30);
-        let (_, pane, _) = project_layout(area, 4);
-        let geometry = crate::geometry::TerminalGeometry::from_pane(pane_inner(pane));
-
-        // The list band is excluded from what the child believes its size
-        // to be.
-        assert!(geometry.rows() < 30);
-        assert_eq!(geometry.cols(), 98);
     }
 
     #[test]

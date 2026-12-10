@@ -72,6 +72,7 @@ pub(crate) const SNAPSHOT_WAIT: Duration = Duration::from_secs(1);
 enum Inbox {
     Command(Command),
     Snapshot(mpsc::Sender<ProjectSnapshot>),
+    ConsoleGeometry(crate::geometry::TerminalGeometry),
 }
 
 /// Starts a Supervisor for one validated effective Project using the real
@@ -182,6 +183,7 @@ fn run_task(
                 Ok(Inbox::Snapshot(reply)) => {
                     let _ = reply.send(core.snapshot());
                 }
+                Ok(Inbox::ConsoleGeometry(geometry)) => core.set_console_geometry(geometry),
                 Err(_) => return,
             }
         } else if let Ok(event) = oper.recv(events) {
@@ -203,6 +205,11 @@ impl SupervisorHandle {
     /// results through [`Self::snapshot`].
     pub fn command(&self, command: Command) {
         let _ = self.inbox.send(Inbox::Command(command));
+    }
+
+    /// Open later PTY Runs at this console pane size.
+    pub fn set_console_geometry(&self, geometry: crate::geometry::TerminalGeometry) {
+        let _ = self.inbox.send(Inbox::ConsoleGeometry(geometry));
     }
 
     /// Receive one immutable Project snapshot. Returns `None` only when the

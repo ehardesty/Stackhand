@@ -12,7 +12,7 @@ use anyhow::{Result, anyhow, bail};
 use crossterm::event::Event;
 
 use self::input_scheduler::InputScheduler;
-use self::resize::PendingResize;
+use self::resize::{ConsoleSizing, PendingResize};
 use self::session::ProjectSession;
 use crate::host::{HostAction, SessionSignal, SessionSignals, SessionStop, write_regular_report};
 
@@ -179,6 +179,7 @@ fn run_event_loop(
 ) -> Result<()> {
     let mut interaction = ProjectInteraction::default();
     let mut pending_resize = PendingResize::default();
+    let mut console_sizing = ConsoleSizing::default();
     let mut console_area =
         pane_inner(project_layout(ratatui::layout::Rect::new(0, 0, 80, 24), 1).1);
     // The selected idle Logs view reuses its immutable retained snapshot.
@@ -252,11 +253,15 @@ fn run_event_loop(
         dirty |= interaction.update_pane(&pane);
 
         if let Some(geometry) = pending_resize.take_ready(Instant::now()) {
-            if let SelectedPane::Terminal(view) = &pane
-                && !view.resize(geometry)
-            {
-                interaction.warn(crate::tui::ConsoleWarning::InputRejected);
-            }
+            console_sizing.settle(geometry);
+            dirty = true;
+        }
+        if let SelectedPane::Terminal(view) = &pane
+            && let Some(run_id) = selected_process.current_run
+            && let Some(geometry) = console_sizing.pending_for(selected_process.process_id, run_id)
+            && !view.resize(geometry)
+        {
+            interaction.warn(crate::tui::ConsoleWarning::InputRejected);
             dirty = true;
         }
 
@@ -267,7 +272,12 @@ fn run_event_loop(
             dirty = false;
             // Terminal snapshots and formatted Logs lines exist only for a
             // frame that will be drawn.
-            let frame = interaction.frame(&pane, retained, console_area.height.max(1) as usize);
+            // Prepare Logs for the same screen size this frame paints.
+            let screen = outer.screen();
+            let pane_rows = screen.as_ref().map_or(console_area.height, |screen| {
+                pane_inner(project_layout(*screen, interaction.process_list_row_count()).1).height
+            });
+            let frame = interaction.frame(&pane, retained, pane_rows.max(1) as usize);
             let rows = process_rows(&snapshot, selected);
             // The sequence is selection-independent; the frame borrows a copy
             // while the table state is mutably borrowed.
@@ -278,36 +288,46 @@ fn run_event_loop(
                 header.insert_str(0, "Project shutdown in progress · ");
             }
             let (process_table_state, profile_menu, visible_actions) = interaction.render_state();
-            let rendered = render_frame(
-                outer,
-                frame.terminal.as_ref().and_then(|snapshot| snapshot.cursor),
-                if project.is_shutting_down() {
-                    RenderPhase::ShuttingDown
-                } else {
-                    RenderPhase::Running
-                },
-                &rows,
-                &process_list,
-                process_table_state,
-                ConsoleContent {
-                    body: frame.lines.as_deref().map_or(
-                        ConsoleBody::Terminal(frame.terminal.as_ref()),
-                        ConsoleBody::Logs,
-                    ),
-                    logs_prompt: frame.logs_prompt.as_ref(),
-                    header: &header,
-                    status: frame.logs_status.as_deref(),
-                },
-                frame.view,
-                &list_title,
-                profile_menu,
-                visible_actions,
-            );
+            let rendered = screen.and_then(|screen| {
+                render_frame(
+                    outer,
+                    screen,
+                    frame.terminal.as_ref().and_then(|snapshot| snapshot.cursor),
+                    if project.is_shutting_down() {
+                        RenderPhase::ShuttingDown
+                    } else {
+                        RenderPhase::Running
+                    },
+                    &rows,
+                    &process_list,
+                    process_table_state,
+                    ConsoleContent {
+                        body: frame.lines.as_deref().map_or(
+                            ConsoleBody::Terminal(frame.terminal.as_ref()),
+                            ConsoleBody::Logs,
+                        ),
+                        logs_prompt: frame.logs_prompt.as_ref(),
+                        header: &header,
+                        status: frame.logs_status.as_deref(),
+                    },
+                    frame.view,
+                    &list_title,
+                    profile_menu,
+                    visible_actions,
+                )
+            });
             console_area = match rendered {
-                Ok(area) => area,
+                Ok((screen, console)) => {
+                    interaction.painted(screen);
+                    console
+                }
                 Err(_) if project.is_shutting_down() => return Ok(()),
                 Err(error) => return Err(error),
             };
+            let rendered_geometry = TerminalGeometry::from_pane(console_area);
+            if console_sizing.settle_initial(rendered_geometry) {
+                project.supervisor().set_console_geometry(rendered_geometry);
+            }
         }
 
         if observe_shutdown_signal(project, input, signals, &mut dirty) {
@@ -337,10 +357,11 @@ fn run_event_loop(
                 // The child sees exactly the rendered console pane.
                 let area = ratatui::layout::Rect::new(0, 0, cols, rows);
                 let (_, pane, _) = project_layout(area, interaction.process_list_row_count());
-                pending_resize.update(
-                    TerminalGeometry::from_pane(pane_inner(pane)),
-                    Instant::now(),
-                );
+                let geometry = TerminalGeometry::from_pane(pane_inner(pane));
+                // New Runs use the new size at once, even when a Start in this
+                // batch reaches the Supervisor before the resize settles.
+                project.supervisor().set_console_geometry(geometry);
+                pending_resize.update(geometry, Instant::now());
                 continue;
             }
             match interaction.route_input(
@@ -410,6 +431,7 @@ fn open_local_port(port: u16) -> std::io::Result<()> {
 #[allow(clippy::too_many_arguments)]
 fn render_frame(
     outer: &mut OuterTerminal,
+    screen: ratatui::layout::Rect,
     cursor: Option<crate::terminal::OwnedCursorState>,
     phase: RenderPhase,
     rows: &[ProcessRowView],
@@ -420,20 +442,23 @@ fn render_frame(
     process_list_title: &str,
     profile_menu: &mut ProjectProfileMenu,
     visible_actions: &mut VisibleActions,
-) -> Result<ratatui::layout::Rect> {
+) -> Result<(ratatui::layout::Rect, ratatui::layout::Rect)> {
     let mut pane = None;
     outer
-        .draw(cursor, phase, |frame| {
-            pane = Some(render_project_with_search(
-                frame,
-                rows,
-                process_list,
-                process_table_state,
-                console,
-                view,
-                process_list_title,
-                profile_menu,
-                visible_actions,
+        .draw(screen, cursor, phase, |frame| {
+            pane = Some((
+                screen,
+                render_project_with_search(
+                    frame,
+                    rows,
+                    process_list,
+                    process_table_state,
+                    console,
+                    view,
+                    process_list_title,
+                    profile_menu,
+                    visible_actions,
+                ),
             ));
         })
         .map_err(|error| anyhow!("render failed: {error}"))?;

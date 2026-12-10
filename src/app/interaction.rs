@@ -75,6 +75,9 @@ pub(crate) struct ProjectInteraction {
     process_list: Vec<ProcessListRow>,
     profiles_visible: bool,
     truncation: Option<(usize, bool)>,
+    /// The screen area of the last painted frame. Mouse input targets the
+    /// layout the user saw, even when a resize has not been painted yet.
+    painted: Option<Rect>,
 }
 
 impl ProjectInteraction {
@@ -85,6 +88,10 @@ impl ProjectInteraction {
     /// The owned visual Process list row sequence for the latest snapshot.
     pub(super) fn process_list(&self) -> &[ProcessListRow] {
         &self.process_list
+    }
+
+    pub(super) fn painted(&mut self, screen: Rect) {
+        self.painted = Some(screen);
     }
 
     pub(super) fn process_list_row_count(&self) -> usize {
@@ -589,9 +596,11 @@ impl ProjectInteraction {
         console_area: Rect,
     ) -> InputResult {
         let process_count = self.logs.len();
-        let (cols, rows) = crossterm::terminal::size().unwrap_or((80, 24));
-        let (list, console_outer, _) =
-            project_layout(Rect::new(0, 0, cols, rows), self.process_list_row_count());
+        let screen = self.painted.unwrap_or_else(|| {
+            let (cols, rows) = crossterm::terminal::size().unwrap_or((80, 24));
+            Rect::new(0, 0, cols, rows)
+        });
+        let (list, console_outer, _) = project_layout(screen, self.process_list_row_count());
         let console_inner = pane_inner(console_outer);
         let child_tracks_mouse = process.input_focused
             && matches!(pane, SelectedPane::Terminal(view) if view.mouse_tracking());
