@@ -138,7 +138,7 @@ When the process list is focused:
 ↑/↓ or j/k     select process
 g / -          Find Process / previous selection
 e / E          Jump to next / previous problem or wait
-?              Show shortcuts and unavailable action reasons
+?              Show shortcuts in Process-list or Logs focus and explain unavailable actions
 a              Project actions (Enter to select, y to confirm when prompted)
 s              start selected
 S              start a Waiting Process without requiring Dependencies; shown only while Waiting

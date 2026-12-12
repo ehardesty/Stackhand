@@ -62,7 +62,7 @@ pub(crate) struct ProjectInteraction {
     console: ConsoleInteraction,
     panel: Panel,
     nav: navigation::Navigation,
-    notice: Option<String>,
+    pub(super) notice: Option<String>,
     selected: usize,
     process_table: TableState,
     logs: Vec<ProcessLogs>,
@@ -307,7 +307,9 @@ impl ProjectInteraction {
         retained: &RetainedOutput,
         console_area: Rect,
     ) -> InputResult {
-        if matches!(event,Event::Key(k) if k.kind==KeyEventKind::Press) {
+        if matches!(event, Event::Mouse(_))
+            || matches!(event, Event::Key(k) if k.kind==KeyEventKind::Press)
+        {
             self.notice = None;
         }
         if let Some(result) = self.panel_input(&event, repeats) {

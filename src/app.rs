@@ -326,11 +326,14 @@ fn run_event_loop(
             {
                 header.insert_str(0, &format!("⚠ Port {port} busy before start · "));
             }
+            if let Some(message) = &interaction.notice {
+                header.insert_str(0, &format!("{message} · "));
+            }
             if project.is_shutting_down() {
                 header.insert_str(0, "Project shutdown in progress · ");
             }
             let dialog = interaction
-                .dialog(&snapshot)
+                .dialog(&snapshot, screen.as_ref().copied().unwrap_or_default())
                 .filter(|_| !project.is_shutting_down());
             let (process_table_state, profile_menu, visible_actions) = interaction.render_state();
             let rendered = screen.and_then(|screen| {

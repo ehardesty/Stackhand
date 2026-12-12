@@ -59,7 +59,8 @@ impl ProjectInteraction {
             return true;
         }
         if let Some(reason) = self.unavailable(c, p) {
-            self.notice = Some(format!("{c} · {} · {reason}", p.name));
+            self.console.clear_warning();
+            self.notice = Some(format!("{c} · {reason}"));
             return true;
         }
         match c {
@@ -124,7 +125,7 @@ impl ProjectInteraction {
             d.lines.push("  q             Stop Project and quit".into());
         } else {
             d.lines
-                .push("  Tab/Ctrl-A    Return to Process list for Project commands".into());
+                .push("  Esc/Tab/Ctrl-A  Return to Process list for Project commands".into());
             d.lines.push("  j/k or ↓/↑    Scroll one row".into());
         }
         d.lines.extend([
@@ -133,7 +134,7 @@ impl ProjectInteraction {
             "  f             Follow live output".into(),
             "  / or Ctrl-F   Search Logs · n/N next/previous match".into(),
             "  & or Ctrl-G   Filter Logs · Tab switches prompts".into(),
-            "  c/y           Copy selected Logs".into(),
+            "  c/y           Copy selection in Logs view".into(),
             "  Ctrl-Q        Stop Project and quit from any focus".into(),
         ]);
         d

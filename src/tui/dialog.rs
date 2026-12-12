@@ -10,24 +10,53 @@ use ratatui::{
 #[derive(Default)]
 pub(crate) struct Dialog {
     pub title: String,
-    pub notice: bool,
+
     pub lines: Vec<Line<'static>>,
     pub selected: Option<usize>,
     pub top: usize,
     pub hint: String,
 }
 impl Dialog {
+    pub fn fit(&mut self, screen: Rect) {
+        use unicode_width::UnicodeWidthChar;
+        if self.selected.is_none() {
+            let width = usize::from(screen.width.min(94).saturating_sub(2)).max(1);
+            for line in std::mem::take(&mut self.lines) {
+                if line.width() <= width {
+                    self.lines.push(line);
+                    continue;
+                }
+                let mut row = String::new();
+                let mut n = 0;
+                let style = line.spans.first().map(|s| s.style).unwrap_or_default();
+                for ch in line.to_string().chars() {
+                    let w = ch.width().unwrap_or(0);
+                    if n + w > width && !row.is_empty() {
+                        self.lines
+                            .push(Line::styled(std::mem::take(&mut row), style));
+                        n = 0;
+                    }
+                    row.push(ch);
+                    n += w;
+                }
+                self.lines.push(Line::styled(row, style));
+            }
+        }
+        let rows = usize::from(screen.height.min(36).saturating_sub(2));
+        let max = self.lines.len().saturating_sub(rows);
+        self.top = self.top.min(max);
+        if max > 0 && self.selected.is_none() {
+            self.title = format!(
+                "{}–{} / {} · {}",
+                self.top + 1,
+                self.top + rows,
+                self.lines.len(),
+                self.title
+            );
+        }
+    }
     pub fn render(self, frame: &mut Frame) {
         let screen = frame.area();
-        if self.notice {
-            let area = Rect::new(screen.x, screen.bottom().saturating_sub(1), screen.width, 1);
-            frame.render_widget(Clear, area);
-            frame.render_widget(
-                Paragraph::new(self.lines).style(TERMINAL_THEME.focus_border()),
-                area,
-            );
-            return;
-        }
         let width = screen.width.min(94);
         let height = screen
             .height

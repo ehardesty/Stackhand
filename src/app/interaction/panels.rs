@@ -41,15 +41,22 @@ pub(super) enum Panel {
 }
 
 impl ProjectInteraction {
-    pub(in crate::app) fn dialog(&self, snapshot: &ProjectSnapshot) -> Option<Dialog> {
+    pub(in crate::app) fn dialog(
+        &mut self,
+        snapshot: &ProjectSnapshot,
+        screen: Rect,
+    ) -> Option<Dialog> {
+        let mut d = self.build_dialog(snapshot)?;
+        d.fit(screen);
+        match &mut self.panel {
+            Panel::Help(top) | Panel::Confirm(_, top) => *top = d.top,
+            _ => {}
+        }
+        Some(d)
+    }
+    fn build_dialog(&self, snapshot: &ProjectSnapshot) -> Option<Dialog> {
         let (slot, confirm) = match self.panel {
-            Panel::Closed => {
-                return self.notice.as_ref().map(|s| Dialog {
-                    lines: vec![s.clone().into()],
-                    notice: true,
-                    ..Default::default()
-                });
-            }
+            Panel::Closed => return None,
             Panel::Find(ref query, n) => return Some(self.nav.dialog(query, n)),
             Panel::Help(top) => return Some(self.help(&snapshot.processes[self.selected], top)),
             Panel::Actions(n) => (n, false),
@@ -68,11 +75,10 @@ impl ProjectInteraction {
                 if action.targets(p) {
                     return Some(p.name.clone());
                 }
-                matches!(
-                    p.lifecycle,
-                    Lifecycle::Idle | Lifecycle::Stopped | Lifecycle::Stopping
-                )
-                .then(|| format!("{} (Dependency)", p.name))
+                (matches!(p.lifecycle, Lifecycle::Idle | Lifecycle::Stopped)
+                    || (p.lifecycle == Lifecycle::Stopping
+                        && p.desired == crate::supervisor::DesiredState::Stopped))
+                    .then(|| format!("{} (Dependency)", p.name))
             })
             .collect::<Vec<_>>();
         let mut dialog = Dialog::default();
@@ -131,7 +137,7 @@ impl ProjectInteraction {
                         top,
                         code,
                         self.painted
-                            .map_or(12, |a| a.height.saturating_sub(3).max(1) as usize),
+                            .map_or(12, |a| a.height.min(36).saturating_sub(3).max(1) as usize),
                     );
                 }
                 return Some(InputResult::Changed);

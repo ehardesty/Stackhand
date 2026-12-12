@@ -738,3 +738,51 @@ fn problem_and_name_jumps_preserve_the_previous_selection_and_cancel_is_inert() 
         assert_eq!(ui.selected(), expected);
     }
 }
+
+#[test]
+fn help_closes_without_quitting_and_prompt_text_keeps_ownership_of_shortcuts() {
+    let snapshot = ProjectSnapshot {
+        base_profile_name: "base".into(),
+        selected_profile: None,
+        available_profiles: vec![],
+        processes: vec![process("api", crate::model::ProcessKind::Service, 0)],
+        now_ms: 0,
+        shutdown: None,
+    };
+    let mut ui = ProjectInteraction::default();
+    ui.update_project(&snapshot);
+    let logs = RetainedOutput::default();
+    let area = Rect::new(0, 0, 40, 10);
+    let send = |ui: &mut ProjectInteraction, event| {
+        ui.route_input(
+            event,
+            1,
+            &SelectedPane::Logs(&logs),
+            &snapshot.processes[0],
+            &logs,
+            area,
+        )
+    };
+    send(&mut ui, key(KeyCode::Char('s')));
+    assert!(ui.notice.is_some());
+    assert!(ui.dialog(&snapshot, area).is_none());
+    send(&mut ui, left_click(1, 1));
+    assert!(ui.notice.is_none());
+    for exit in [KeyCode::Esc, KeyCode::Char('q'), KeyCode::Char('?')] {
+        send(&mut ui, key(KeyCode::Char('?')));
+        for _ in 0..6 {
+            send(&mut ui, key(KeyCode::PageDown));
+        }
+        let end = ui.dialog(&snapshot, area).unwrap().top;
+        send(&mut ui, key(KeyCode::Up));
+        assert_eq!(ui.dialog(&snapshot, area).unwrap().top, end - 1);
+        assert_eq!(send(&mut ui, key(exit)), InputResult::Changed);
+        assert!(ui.dialog(&snapshot, area).is_none());
+    }
+    for c in "/?Ra".chars() {
+        send(&mut ui, key(KeyCode::Char(c)));
+    }
+    assert!(ui.logs[0].is_prompt_open());
+    assert!(ui.dialog(&snapshot, area).is_none());
+    assert!(ui.update_project(&snapshot).commands.is_empty());
+}
