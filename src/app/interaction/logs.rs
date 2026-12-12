@@ -68,16 +68,8 @@ impl ProjectInteraction {
         if std::mem::take(&mut self.reading.prune) {
             outputs.prune(&mut self.reading.bookmarks);
         }
-        let process = &s.processes[self.selected];
-        if !self.combined()
-            && process.current_run.is_some()
-            && process.terminal_mode == crate::model::TerminalMode::Pty
-            && self.logs[self.selected].representation(true) == OutputRepresentation::Terminal
-            && cache.has_single(process.process_id.get() as usize, self.reading.current)
-        {
-            return cache.cached();
-        }
-
+        // A PTY with a current Run can fall back to Logs at any time,
+        // including during shutdown. Reuse only generation-checked output.
         cache.snapshot(
             outputs,
             &self.members(s),
@@ -213,7 +205,7 @@ impl ProjectInteraction {
                         } else if output.display_position(Some(source)).is_none() {
                             "Line expired"
                         } else if self.reading.bookmarks.len() >= 256 {
-                            "Bookmark limit reached · expired marks cleared on refresh"
+                            "Bookmark limit reached · remove a bookmark or retry after refresh"
                         } else {
                             self.reading.bookmarks.insert(source);
                             "Bookmarked"

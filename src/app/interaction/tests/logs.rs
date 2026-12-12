@@ -94,3 +94,35 @@ fn combined_logs_keep_unread_marks_and_own_selection_without_targeting_a_process
     ui.update_project(&project);
     assert!(!ui.combined() && ui.selected() == 0);
 }
+
+#[test]
+fn terminal_fallback_keeps_shutdown_output_while_the_run_is_still_current() {
+    let mut worker = process("worker", ProcessKind::Service, 0);
+    worker.terminal_mode = crate::model::TerminalMode::Pty;
+    let mut project = ProjectSnapshot {
+        base_profile_name: "base".into(),
+        selected_profile: None,
+        available_profiles: vec![],
+        processes: vec![worker],
+        now_ms: 0,
+        shutdown: None,
+    };
+    let views = OutputViews::new(1);
+    let output = views.for_process(0).unwrap();
+    output.append(1, OutputStream::Stdout, b"ready\n");
+    let mut ui = ProjectInteraction::default();
+    let mut cache = ScopeCache::default();
+    ui.update_project(&project);
+    let retained = ui.snapshot(&mut cache, &views, &project);
+    ui.refresh_logs(retained);
+    project.processes[0].lifecycle = Lifecycle::Stopping;
+    output.append(1, OutputStream::Stdout, b"flushing state\n");
+    ui.update_project(&project);
+    let retained = ui.snapshot(&mut cache, &views, &project);
+    ui.refresh_logs(retained);
+    let lines = ui
+        .frame(&SelectedPane::Logs(retained), retained, 10)
+        .lines
+        .unwrap();
+    assert!(lines.last().unwrap().text.contains("flushing state"));
+}

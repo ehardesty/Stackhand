@@ -12,18 +12,6 @@ pub(crate) struct ScopeCache {
     shown: RetainedOutput,
 }
 impl ScopeCache {
-    // A PTY has a separate live Terminal. While it owns the pane, reuse
-    // the last matching Logs snapshot until the user asks to see Logs.
-    pub fn has_single(&self, id: usize, current: bool) -> bool {
-        !self.combined
-            && self.current == current
-            && matches!(self.members.as_slice(),[(member,_)] if *member==id)
-    }
-
-    pub fn cached(&self) -> &RetainedOutput {
-        &self.shown
-    }
-
     pub fn snapshot(
         &mut self,
         outputs: &OutputViews,
