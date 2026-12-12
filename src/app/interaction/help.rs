@@ -55,6 +55,9 @@ impl ProjectInteraction {
         if !list {
             return false;
         }
+        if self.navigate(c) {
+            return true;
+        }
         if let Some(reason) = self.unavailable(c, p) {
             self.notice = Some(format!("{c} · {} · {reason}", p.name));
             return true;
@@ -88,6 +91,12 @@ impl ProjectInteraction {
         if list {
             d.lines.push("Process".bold().into());
             d.lines.push("  j/k or ↓/↑    Select Process".into());
+            d.lines
+                .push("  g / -         Find Process / previous selection".into());
+            d.lines
+                .push("  e/E           Next / previous problem or wait".into());
+            d.lines
+                .push("  z             Zoom / restore console".into());
             let restart = if p.kind == ProcessKind::OneShot {
                 "Rerun"
             } else {

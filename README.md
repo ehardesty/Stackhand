@@ -228,6 +228,10 @@ Use these keys while the Process list has focus:
 | `PageUp` / `PageDown` | Scroll the selected Process's output. |
 | `f` | Return the selected output to the live tail. |
 | `?` | Show shortcuts and unavailable actions in the Process list or Logs. Close with `?`, `q` or `Esc`. |
+| `g` | Find a Process by name. Tab cycles results, Enter jumps and Esc cancels. |
+| `e` / `E` | Jump forward or backward to a problem or Waiting Process. |
+| `-` | Swap the current and previous selections. |
+| `z` | Zoom the console or restore the list. Process keys still work. |
 | `a` | Open Project actions. |
 | `s` | Start the selected Process. |
 | `S` | Start a Waiting Process once without checking its Dependencies. |
@@ -265,7 +269,7 @@ These actions use the loaded configuration. Restart Stackhand to reread files.
 
 ### Reading Project health
 
-The Process list's bottom border summarizes the Project. ▲ and ▼ count
+A • marks a Process whose status changed since selection. The Process list's bottom border summarizes the Project. ▲ and ▼ count
 Failed, Not Ready, Unhealthy and Restarting Processes outside the visible rows. A running Service can become
 **Not Ready** and block new starts while existing dependents keep running.
 **Unhealthy** takes precedence when liveness also fails. Restart delays

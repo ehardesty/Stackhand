@@ -136,6 +136,8 @@ When the process list is focused:
 
 ```text
 ↑/↓ or j/k     select process
+g / -          Find Process / previous selection
+e / E          Jump to next / previous problem or wait
 ?              Show shortcuts and unavailable action reasons
 a              Project actions (Enter to select, y to confirm when prompted)
 s              start selected

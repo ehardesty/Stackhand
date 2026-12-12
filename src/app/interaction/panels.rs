@@ -35,6 +35,7 @@ pub(super) enum Panel {
     #[default]
     Closed,
     Help(usize),
+    Find(String, usize),
     Actions(usize),
     Confirm(ProjectAction, usize),
 }
@@ -49,6 +50,7 @@ impl ProjectInteraction {
                     ..Default::default()
                 });
             }
+            Panel::Find(ref query, n) => return Some(self.nav.dialog(query, n)),
             Panel::Help(top) => return Some(self.help(&snapshot.processes[self.selected], top)),
             Panel::Actions(n) => (n, false),
             Panel::Confirm(action, _) => (ACTIONS.iter().position(|(a, _, _)| *a == action)?, true),
@@ -120,6 +122,7 @@ impl ProjectInteraction {
         let code = key.code;
         let selected = match &mut self.panel {
             Panel::Closed => return None,
+            Panel::Find(..) => return Some(self.find_input(key)),
             Panel::Help(top) => {
                 if matches!(code, KeyCode::Esc | KeyCode::Char('q' | '?')) {
                     self.panel = Panel::Closed;

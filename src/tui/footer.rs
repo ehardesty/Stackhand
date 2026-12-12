@@ -39,6 +39,7 @@ pub(crate) enum VisibleAction {
     LifecycleRestart,
     OpenLifecycleMenu,
     OpenProfiles,
+    Zoom,
     Help,
     ProjectActions,
     /// Commit the edited prompt and open the other one.
@@ -657,6 +658,9 @@ fn append_process_list_controls(hints: &mut Vec<Hint>, view: ConsoleViewState) {
             Essential,
         ));
         return;
+    }
+    if view.zoomed {
+        hints.push(Hint::action("z: unzoom", VisibleAction::Zoom, Essential));
     }
     hints.push(Hint::action("?: help", VisibleAction::Help, Useful));
     hints.push(Hint::text("j/k: select", Extra));

@@ -203,6 +203,9 @@ impl ConsoleInteraction {
         self.terminal_scrollbar_gesture = None;
     }
 
+    pub(crate) fn selection_pending(&self) -> bool {
+        !self.selection_requests.is_empty()
+    }
     pub fn take_selection_moves(&mut self) -> Vec<SelectionMove> {
         std::mem::take(&mut self.selection_requests)
     }

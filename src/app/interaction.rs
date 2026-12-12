@@ -24,7 +24,7 @@ use crate::terminal::{OwnedTerminalSnapshot, TerminalEvent};
 use crate::tui::{
     ConsolePaneKind, ConsoleViewState, ConsoleWarning, PipeLine, PortListView, ProcessListRow,
     ProjectProfileMenu, ProjectProfileMenuAction, VisibleAction, VisibleActionEvent,
-    VisibleActions, pane_inner, process_port_at, process_row_at, project_layout,
+    VisibleActions, pane_inner, process_port_at, process_row_at,
 };
 
 /// The selected Process's visible output owner.
@@ -61,6 +61,7 @@ pub(crate) struct ProjectUpdate {
 pub(crate) struct ProjectInteraction {
     console: ConsoleInteraction,
     panel: Panel,
+    nav: navigation::Navigation,
     notice: Option<String>,
     selected: usize,
     process_table: TableState,
@@ -149,6 +150,7 @@ impl ProjectInteraction {
         let changed = self
             .console
             .apply_selection_moves(&mut self.selected, snapshot.processes.len());
+        self.nav.sync(snapshot, self.selected);
         let process = &snapshot.processes[self.selected];
         self.start_anyway_available = process.lifecycle == Lifecycle::Waiting;
         self.terminal_available = process.terminal_mode == crate::model::TerminalMode::Pty
@@ -256,6 +258,7 @@ impl ProjectInteraction {
             self.console.sync_terminal_following(snapshot.scrollbar);
         }
         let mut view = self.console.view();
+        view.zoomed = self.zoomed();
         view.profile_menu_open = self.profile_menu_available && self.profile_menu.is_open();
         view.profiles_available = self.profile_menu_available;
         view.profile_changes_pending = self.profile_changes_pending;
@@ -507,6 +510,7 @@ impl ProjectInteraction {
             VisibleAction::LifecycleRestart => {
                 KeyEvent::new(KeyCode::Char('r'), KeyModifiers::NONE)
             }
+            VisibleAction::Zoom => KeyEvent::new(KeyCode::Char('z'), KeyModifiers::NONE),
             VisibleAction::Help => KeyEvent::new(KeyCode::Char('?'), KeyModifiers::NONE),
             VisibleAction::ProjectActions => KeyEvent::new(KeyCode::Char('a'), KeyModifiers::NONE),
             VisibleAction::OpenProfiles => KeyEvent::new(KeyCode::Char('p'), KeyModifiers::NONE),
@@ -633,3 +637,4 @@ mod mouse;
 mod panels;
 use panels::Panel;
 mod help;
+mod navigation;

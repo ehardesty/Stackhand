@@ -188,6 +188,7 @@ fn run_event_loop(
     signals: &SessionSignals,
     stop: &SessionStop,
 ) -> Result<()> {
+    let mut deferred = std::collections::VecDeque::new();
     let mut interaction = ProjectInteraction::default();
     let mut pending_resize = PendingResize::default();
     let mut console_sizing = ConsoleSizing::default();
@@ -286,10 +287,19 @@ fn run_event_loop(
             // Prepare Logs for the same screen size this frame paints.
             let screen = outer.screen();
             let pane_rows = screen.as_ref().map_or(console_area.height, |screen| {
-                pane_inner(project_layout(*screen, interaction.process_list_row_count()).1).height
+                pane_inner(
+                    crate::tui::layout_for(
+                        *screen,
+                        interaction.process_list_row_count(),
+                        interaction.zoomed(),
+                    )
+                    .1,
+                )
+                .height
             });
             let frame = interaction.frame(&pane, retained, pane_rows.max(1) as usize);
-            let rows = process_rows(&snapshot, selected);
+            let mut rows = process_rows(&snapshot, selected);
+            interaction.mark_rows(&mut rows);
             // The sequence is selection-independent; the frame borrows a copy
             // while the table state is mutably borrowed.
             let process_list = interaction.process_list().to_vec();
@@ -298,6 +308,18 @@ fn run_event_loop(
                 list_title.insert_str(0, "⚠ Duplicate Project session · ");
             }
             let mut header = selected_header(&snapshot.processes[selected], snapshot.now_ms);
+            if interaction.zoomed() {
+                let count = rows
+                    .iter()
+                    .filter(|r| !r.selected && r.state.problem())
+                    .count();
+                if count > 0 {
+                    header.insert_str(0, &format!("⚠ {count} elsewhere · "));
+                }
+                if project.duplicate {
+                    header.insert_str(0, "⚠ Duplicate session · ");
+                }
+            }
             if let Some(port) = selected_process
                 .current_run
                 .and_then(|run| output.busy_port(run))
@@ -357,12 +379,14 @@ fn run_event_loop(
         if observe_shutdown_signal(project, input, signals, &mut dirty) {
             return Ok(());
         }
-        let input_batch = input.receive(pending_resize.poll_interval(Instant::now()))?;
-        if input_batch.is_empty() {
-            continue;
+        if deferred.is_empty() {
+            let input_batch = input.receive(pending_resize.poll_interval(Instant::now()))?;
+            if input_batch.is_empty() {
+                continue;
+            }
+            deferred.extend(input_batch);
         }
-
-        for (action, repeats) in input_batch {
+        while let Some((action, repeats)) = deferred.pop_front() {
             let input_event = match action {
                 HostAction::Input(event) => event,
                 HostAction::PasteRejected => {
@@ -380,7 +404,11 @@ fn run_event_loop(
             if let Event::Resize(cols, rows) = input_event {
                 // The child sees exactly the rendered console pane.
                 let area = ratatui::layout::Rect::new(0, 0, cols, rows);
-                let (_, pane, _) = project_layout(area, interaction.process_list_row_count());
+                let (_, pane, _) = crate::tui::layout_for(
+                    area,
+                    interaction.process_list_row_count(),
+                    interaction.zoomed(),
+                );
                 let geometry = TerminalGeometry::from_pane(pane_inner(pane));
                 // New Runs use the new size at once, even when a Start in this
                 // batch reaches the Supervisor before the resize settles.
@@ -388,6 +416,7 @@ fn run_event_loop(
                 pending_resize.update(geometry, Instant::now());
                 continue;
             }
+            let zoomed = interaction.zoomed();
             match interaction.route_input(
                 input_event,
                 repeats,
@@ -409,6 +438,21 @@ fn run_event_loop(
                     dirty = true;
                 }
                 InputResult::Ignored => {}
+            }
+            if zoomed != interaction.zoomed() {
+                let (_, outer_pane, _) = crate::tui::layout_for(
+                    outer.screen()?,
+                    interaction.process_list_row_count(),
+                    interaction.zoomed(),
+                );
+                let geometry = TerminalGeometry::from_pane(pane_inner(outer_pane));
+                project.supervisor().set_console_geometry(geometry);
+                pending_resize.update(geometry, Instant::now());
+                break;
+            }
+            // Reconcile the pane before routing the next key of a fast jump.
+            if selected != interaction.selected() || interaction.selection_pending() {
+                break;
             }
         }
     }

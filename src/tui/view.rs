@@ -11,7 +11,9 @@ use crate::log_view::LogsPrompt;
 use crate::terminal::{OwnedTerminalScrollbar, OwnedTerminalSnapshot};
 
 use super::footer::{VisibleActions, fit_text};
-use super::layout::{pane_inner, project_layout};
+#[cfg(test)]
+use super::layout::project_layout;
+use super::layout::{layout_for, pane_inner};
 use super::profile_menu::ProjectProfileMenu;
 use super::theme::TERMINAL_THEME;
 
@@ -78,6 +80,7 @@ impl ConsoleScrollbar {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ConsoleViewState {
+    pub zoomed: bool,
     pub mode: ConsoleViewMode,
     pub following: bool,
     pub warning: Option<ConsoleWarning>,
@@ -101,6 +104,7 @@ pub struct ConsoleViewState {
 impl Default for ConsoleViewState {
     fn default() -> Self {
         Self {
+            zoomed: false,
             mode: ConsoleViewMode::ProcessList,
             following: true,
             warning: None,
@@ -336,19 +340,23 @@ pub(crate) fn render_project_with_search(
     visible_actions: &mut VisibleActions,
 ) -> Rect {
     let area = frame.area();
-    let (list, console_pane, footer) = project_layout(area, process_list.len());
+    let (list, console_pane, footer) = layout_for(area, process_list.len(), view.zoomed);
     let console_inner = pane_inner(console_pane);
     visible_actions.begin_frame();
 
-    let profile_trigger = render_process_table(
-        frame,
-        rows,
-        process_list,
-        process_table_state,
-        list,
-        view.mode,
-        process_list_title,
-    );
+    let profile_trigger = if view.zoomed {
+        None
+    } else {
+        render_process_table(
+            frame,
+            rows,
+            process_list,
+            process_table_state,
+            list,
+            view.mode,
+            process_list_title,
+        )
+    };
     let console_border = match view.mode {
         ConsoleViewMode::ProcessList => TERMINAL_THEME.inactive_border(),
         ConsoleViewMode::Console => TERMINAL_THEME.focus_border(),

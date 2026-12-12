@@ -24,6 +24,14 @@ const SIDE_LIST_MAX_WIDTH: u16 = PROCESS_TABLE_FULL_WIDTH + 2;
 /// only the window size, so it changes only on a terminal resize, which also
 /// resizes the console.
 pub fn project_layout(area: Rect, process_rows: usize) -> (Rect, Rect, Rect) {
+    layout_for(area, process_rows, false)
+}
+pub(crate) fn layout_for(area: Rect, process_rows: usize, zoomed: bool) -> (Rect, Rect, Rect) {
+    if zoomed {
+        let [body, footer] =
+            Layout::vertical([Constraint::Fill(1), Constraint::Length(FOOTER_HEIGHT)]).areas(area);
+        return (Rect::default(), body, footer);
+    }
     if side_by_side(area) {
         let [body, footer] =
             Layout::vertical([Constraint::Fill(1), Constraint::Length(FOOTER_HEIGHT)]).areas(area);

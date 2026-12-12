@@ -15,7 +15,8 @@ impl ProjectInteraction {
             let (cols, rows) = crossterm::terminal::size().unwrap_or((80, 24));
             Rect::new(0, 0, cols, rows)
         });
-        let (list, console_outer, _) = project_layout(screen, self.process_list_row_count());
+        let (list, console_outer, _) =
+            crate::tui::layout_for(screen, self.process_list_row_count(), self.zoomed());
         let console_inner = pane_inner(console_outer);
         let child_tracks_mouse = process.input_focused
             && matches!(pane, SelectedPane::Terminal(view) if view.mouse_tracking());

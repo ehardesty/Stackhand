@@ -327,6 +327,7 @@ fn start_anyway_control_appears_only_for_a_waiting_selection() {
 fn scrolling_keeps_process_list_focus_and_reports_live_state() {
     let text = footer_text(
         ConsoleViewState {
+            zoomed: false,
             mode: ConsoleViewMode::ProcessList,
             following: false,
             warning: None,
@@ -422,6 +423,7 @@ fn logs_selection_footer_shows_copy_and_clear_actions() {
 fn footer_makes_paste_rejection_visible() {
     let text = footer_text(
         ConsoleViewState {
+            zoomed: false,
             mode: ConsoleViewMode::Console,
             following: true,
             warning: Some(ConsoleWarning::PasteRejected),
@@ -449,6 +451,7 @@ fn footer_makes_paste_rejection_visible() {
 fn footer_makes_admitted_paste_delivery_failure_visible() {
     let text = footer_text(
         ConsoleViewState {
+            zoomed: false,
             mode: ConsoleViewMode::Console,
             following: true,
             warning: Some(ConsoleWarning::PasteDeliveryFailed),
@@ -474,6 +477,7 @@ fn footer_makes_admitted_paste_delivery_failure_visible() {
 fn footer_makes_clipboard_failure_visible_and_keeps_selection_controls() {
     let text = footer_text(
         ConsoleViewState {
+            zoomed: false,
             mode: ConsoleViewMode::Copy,
             following: false,
             warning: Some(ConsoleWarning::ClipboardFailed),

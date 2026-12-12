@@ -152,7 +152,7 @@ fn clicking_a_rendered_port_requests_its_local_url() {
     let pane = SelectedPane::Logs(&retained);
     let mut interaction = ProjectInteraction::default();
     interaction.update_project(&snapshot);
-    let (list, _, _) = project_layout(Rect::new(0, 0, 80, 24), 1);
+    let (list, _, _) = crate::tui::project_layout(Rect::new(0, 0, 80, 24), 1);
     let port_column = (list.x..list.right())
         .find(|column| {
             process_port_at(
@@ -697,5 +697,44 @@ fn project_confirmation_owns_input_and_quit_cancels_without_stopping_the_session
                 [Command::Project(crate::supervisor::ProjectAction::StopAll)]
             );
         }
+    }
+}
+
+#[test]
+fn problem_and_name_jumps_preserve_the_previous_selection_and_cancel_is_inert() {
+    let mut snapshot = ProjectSnapshot {
+        base_profile_name: "base".into(),
+        selected_profile: None,
+        available_profiles: vec![],
+        processes: ["web-api", "api-worker", "api"]
+            .into_iter()
+            .enumerate()
+            .map(|(i, n)| process(n, crate::model::ProcessKind::Service, i as u32))
+            .collect(),
+        now_ms: 0,
+        shutdown: None,
+    };
+    snapshot.processes[1].lifecycle = Lifecycle::Waiting;
+    let mut ui = ProjectInteraction::default();
+    ui.update_project(&snapshot);
+    let logs = RetainedOutput::default();
+    for (keys, expected) in [("gAP\x1b", 0), ("gAPI\n", 2), ("e", 1), ("-", 2), ("E", 1)] {
+        for c in keys.chars() {
+            let code = match c {
+                '\x1b' => KeyCode::Esc,
+                '\n' => KeyCode::Enter,
+                _ => KeyCode::Char(c),
+            };
+            ui.route_input(
+                key(code),
+                1,
+                &SelectedPane::Logs(&logs),
+                &snapshot.processes[ui.selected()],
+                &logs,
+                Rect::default(),
+            );
+            assert!(ui.update_project(&snapshot).commands.is_empty());
+        }
+        assert_eq!(ui.selected(), expected);
     }
 }

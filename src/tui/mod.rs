@@ -11,6 +11,7 @@ mod theme;
 mod view;
 
 pub(crate) use footer::{VisibleAction, VisibleActionEvent, VisibleActions};
+pub(crate) use layout::layout_for;
 pub use layout::{pane_inner, project_console_geometry, project_layout};
 pub use mouse::MouseRouter;
 pub(crate) use profile_menu::{ProjectProfileMenu, ProjectProfileMenuAction};
