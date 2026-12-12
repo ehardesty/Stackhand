@@ -10,6 +10,7 @@ use ratatui::{
 #[derive(Default)]
 pub(crate) struct Dialog {
     pub title: String,
+    pub notice: bool,
     pub lines: Vec<Line<'static>>,
     pub selected: Option<usize>,
     pub top: usize,
@@ -18,6 +19,15 @@ pub(crate) struct Dialog {
 impl Dialog {
     pub fn render(self, frame: &mut Frame) {
         let screen = frame.area();
+        if self.notice {
+            let area = Rect::new(screen.x, screen.bottom().saturating_sub(1), screen.width, 1);
+            frame.render_widget(Clear, area);
+            frame.render_widget(
+                Paragraph::new(self.lines).style(TERMINAL_THEME.focus_border()),
+                area,
+            );
+            return;
+        }
         let width = screen.width.min(94);
         let height = screen
             .height

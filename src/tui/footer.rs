@@ -39,6 +39,7 @@ pub(crate) enum VisibleAction {
     LifecycleRestart,
     OpenLifecycleMenu,
     OpenProfiles,
+    Help,
     ProjectActions,
     /// Commit the edited prompt and open the other one.
     PromptSwitch,
@@ -657,6 +658,7 @@ fn append_process_list_controls(hints: &mut Vec<Hint>, view: ConsoleViewState) {
         ));
         return;
     }
+    hints.push(Hint::action("?: help", VisibleAction::Help, Useful));
     hints.push(Hint::text("j/k: select", Extra));
     hints.push(Hint::action(
         "a: Project",
@@ -700,6 +702,7 @@ fn append_process_list_controls(hints: &mut Vec<Hint>, view: ConsoleViewState) {
 }
 
 fn append_logs_controls(hints: &mut Vec<Hint>, view: ConsoleViewState) {
+    hints.push(Hint::action("?: help", VisibleAction::Help, Useful));
     hints.push(Hint::text("j/k PgUp/PgDn: scroll", Extra));
     append_search_controls(hints, view);
     append_view_toggle(hints, view);

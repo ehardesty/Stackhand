@@ -136,6 +136,7 @@ When the process list is focused:
 
 ```text
 ↑/↓ or j/k     select process
+?              Show shortcuts and unavailable action reasons
 a              Project actions (Enter to select, y to confirm when prompted)
 s              start selected
 S              start a Waiting Process without requiring Dependencies; shown only while Waiting

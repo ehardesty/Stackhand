@@ -478,8 +478,10 @@ fn start_anyway_is_available_only_for_the_selected_waiting_process() {
             &retained,
             Rect::new(0, 0, 80, 20),
         ),
-        InputResult::Ignored
+        InputResult::Changed
     );
+    assert!(interaction.notice.as_deref().unwrap().contains("Waiting"));
+    assert!(interaction.update_project(&snapshot).commands.is_empty());
 
     snapshot.processes[0].lifecycle = Lifecycle::Waiting;
     snapshot.processes[0].blocked_reason = Some("db: ready".to_string());

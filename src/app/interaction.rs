@@ -61,6 +61,7 @@ pub(crate) struct ProjectUpdate {
 pub(crate) struct ProjectInteraction {
     console: ConsoleInteraction,
     panel: Panel,
+    notice: Option<String>,
     selected: usize,
     process_table: TableState,
     logs: Vec<ProcessLogs>,
@@ -303,6 +304,9 @@ impl ProjectInteraction {
         retained: &RetainedOutput,
         console_area: Rect,
     ) -> InputResult {
+        if matches!(event,Event::Key(k) if k.kind==KeyEventKind::Press) {
+            self.notice = None;
+        }
         if let Some(result) = self.panel_input(&event) {
             return result;
         }
@@ -330,35 +334,20 @@ impl ProjectInteraction {
             // An open menu owns keyboard input, including keys it does not use.
             return self.route_profile_menu_key(key);
         }
-        if let Event::Key(key) = event
-            && key.kind == KeyEventKind::Press
-            && self.console.view().mode == crate::tui::ConsoleViewMode::ProcessList
-            && !key.modifiers.intersects(
-                crossterm::event::KeyModifiers::CONTROL | crossterm::event::KeyModifiers::ALT,
-            )
-        {
-            if !self.logs[self.selected].is_prompt_open() && key.code == KeyCode::Char('a') {
-                self.panel = Panel::Actions(0);
+        if let Event::Key(key) = event {
+            if self.shortcut(key, process, pane) {
                 return InputResult::Changed;
             }
-            if matches!(key.code, KeyCode::Char('p') | KeyCode::Char('P'))
+            if key.kind == KeyEventKind::Press
+                && !self.logs[self.selected].is_prompt_open()
+                && self.console.view().mode == crate::tui::ConsoleViewMode::ProcessList
                 && self.profile_menu_available
+                && !key
+                    .modifiers
+                    .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT)
+                && matches!(key.code, KeyCode::Char('p' | 'P'))
             {
                 return self.route_profile_menu_key(key);
-            }
-            let command = match key.code {
-                KeyCode::Char('R') if self.profile_changes_pending => {
-                    Some(Command::RestartProfiledAutostart)
-                }
-                KeyCode::Char('S') if process.lifecycle == Lifecycle::Waiting => {
-                    Some(Command::StartAnyway(process.name.clone()))
-                }
-                _ => None,
-            };
-            if let Some(command) = command {
-                self.project_commands.push(command);
-                self.console.clear_warning();
-                return InputResult::Changed;
             }
         }
         match event {
@@ -518,6 +507,7 @@ impl ProjectInteraction {
             VisibleAction::LifecycleRestart => {
                 KeyEvent::new(KeyCode::Char('r'), KeyModifiers::NONE)
             }
+            VisibleAction::Help => KeyEvent::new(KeyCode::Char('?'), KeyModifiers::NONE),
             VisibleAction::ProjectActions => KeyEvent::new(KeyCode::Char('a'), KeyModifiers::NONE),
             VisibleAction::OpenProfiles => KeyEvent::new(KeyCode::Char('p'), KeyModifiers::NONE),
             VisibleAction::SearchEdit => KeyEvent::new(KeyCode::Char('f'), KeyModifiers::CONTROL),
@@ -642,3 +632,4 @@ mod tests;
 mod mouse;
 mod panels;
 use panels::Panel;
+mod help;

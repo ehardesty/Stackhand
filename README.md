@@ -227,6 +227,7 @@ Use these keys while the Process list has focus:
 | `j` / `k`, or arrow keys | Select a Process. |
 | `PageUp` / `PageDown` | Scroll the selected Process's output. |
 | `f` | Return the selected output to the live tail. |
+| `?` | Show shortcuts and unavailable actions in the Process list or Logs. Close with `?`, `q` or `Esc`. |
 | `a` | Open Project actions. |
 | `s` | Start the selected Process. |
 | `S` | Start a Waiting Process once without checking its Dependencies. |

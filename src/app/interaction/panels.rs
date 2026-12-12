@@ -34,6 +34,7 @@ const ACTIONS: [(ProjectAction, &str, &str); 5] = [
 pub(super) enum Panel {
     #[default]
     Closed,
+    Help(usize),
     Actions(usize),
     Confirm(ProjectAction),
 }
@@ -41,7 +42,14 @@ pub(super) enum Panel {
 impl ProjectInteraction {
     pub(in crate::app) fn dialog(&self, snapshot: &ProjectSnapshot) -> Option<Dialog> {
         let (slot, confirm) = match self.panel {
-            Panel::Closed => return None,
+            Panel::Closed => {
+                return self.notice.as_ref().map(|s| Dialog {
+                    lines: vec![s.clone().into()],
+                    notice: true,
+                    ..Default::default()
+                });
+            }
+            Panel::Help(top) => return Some(self.help(&snapshot.processes[self.selected], top)),
             Panel::Actions(n) => (n, false),
             Panel::Confirm(action) => (ACTIONS.iter().position(|(a, _, _)| *a == action)?, true),
         };
@@ -96,6 +104,19 @@ impl ProjectInteraction {
         let code = key.code;
         let selected = match &mut self.panel {
             Panel::Closed => return None,
+            Panel::Help(top) => {
+                if matches!(code, KeyCode::Esc | KeyCode::Char('q' | '?')) {
+                    self.panel = Panel::Closed;
+                } else {
+                    scroll(
+                        top,
+                        code,
+                        self.painted
+                            .map_or(12, |a| a.height.saturating_sub(3).max(1) as usize),
+                    );
+                }
+                return Some(InputResult::Changed);
+            }
             Panel::Actions(n) => match code {
                 KeyCode::Char('j') | KeyCode::Down => {
                     *n = (*n + 1) % ACTIONS.len();
@@ -128,4 +149,15 @@ impl ProjectInteraction {
         }
         Some(InputResult::Changed)
     }
+}
+
+pub(super) fn scroll(top: &mut usize, code: KeyCode, page: usize) {
+    *top = match code {
+        KeyCode::Char('j') | KeyCode::Down => top.saturating_add(1),
+        KeyCode::Char('k') | KeyCode::Up => top.saturating_sub(1),
+        KeyCode::PageDown => top.saturating_add(page),
+        KeyCode::PageUp => top.saturating_sub(page),
+        KeyCode::Home => 0,
+        _ => *top,
+    };
 }
