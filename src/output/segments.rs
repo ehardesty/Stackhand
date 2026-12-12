@@ -90,7 +90,7 @@ struct Index {
 pub struct RetainedChunks {
     pub(super) hide_time: bool,
     pub(super) content_generation: Option<u64>,
-    pub(super) labels: Option<Arc<std::collections::HashMap<u64, Arc<str>>>>,
+    pub(super) labels: Option<Arc<super::scope::Labels>>,
     pub(super) segments: VecDeque<Arc<Segment>>,
     index: Vec<Index>,
     len: usize,

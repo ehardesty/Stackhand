@@ -89,7 +89,7 @@ impl RetainedOutput {
             .chunks
             .labels
             .as_ref()
-            .and_then(|m| m.get(&sequence(chunk)))
+            .and_then(|m| m.get(sequence(chunk)))
         {
             let prefix = format!("[{name}] ");
             row.text.insert_str(0, &prefix);

@@ -1,7 +1,17 @@
 //! Project sequence numbers are assigned when a line starts. Merge immutable
 //! snapshots outside the ingestion lock, without changing searchable content.
 use super::*;
-use std::collections::{BinaryHeap, HashMap};
+use std::collections::BinaryHeap;
+
+// Each entry ends a consecutive group of records from the same Process.
+// Store one label per group, even for a burst of thousands of lines.
+pub(super) struct Labels(Vec<(u64, Arc<str>)>);
+impl Labels {
+    pub(super) fn get(&self, sequence: u64) -> Option<&str> {
+        let i = self.0.partition_point(|(end, _)| *end < sequence);
+        self.0.get(i).map(|(_, name)| name.as_ref())
+    }
+}
 
 #[derive(Default)]
 pub(crate) struct ScopeCache {
@@ -66,7 +76,7 @@ impl ScopeCache {
 }
 
 fn merge(inputs: &[(&str, RetainedOutput)], previous: &RetainedOutput) -> RetainedOutput {
-    let mut labels = HashMap::new();
+    let mut labels = Vec::new();
     let names = inputs
         .iter()
         .map(|(n, _)| Arc::<str>::from(*n))
@@ -86,22 +96,35 @@ fn merge(inputs: &[(&str, RetainedOutput)], previous: &RetainedOutput) -> Retain
     let mut truncated = inputs.iter().any(|(_, s)| s.truncated);
     // A merged view has its own bounded working set. Raw histories retain
     // their individual budgets. Never hold another copy per hidden Process.
-    while let Some((seq, i)) = queue.pop() {
-        let c = streams[i].next().unwrap();
-        bytes += retained_size(c);
-        if bytes > 4 * 1024 * 1024 || records.len() >= 16384 {
-            truncated = true;
-            break;
-        }
-        labels.insert(seq, names[i].clone());
-        records.push(c);
-        if let Some(c) = streams[i].peek() {
-            queue.push((sequence(c), i));
+    'merge: while let Some((end, i)) = queue.pop() {
+        // Drain a whole burst before returning to the heap. Include the
+        // next Process only once its sequence is newer than this stream.
+        let other = queue.peek().map(|&(seq, _)| seq);
+        let stream = &mut streams[i];
+        let mut first = true;
+        while let Some(c) = stream.next() {
+            bytes += retained_size(c);
+            if bytes > 4 * 1024 * 1024 || records.len() >= 16384 {
+                truncated = true;
+                break 'merge;
+            }
+            if first {
+                labels.push((end, names[i].clone()));
+                first = false;
+            }
+            records.push(c);
+            if let (Some(next), Some(other)) = (stream.peek(), other)
+                && sequence(next) < other
+            {
+                queue.push((sequence(next), i));
+                break;
+            }
         }
     }
+    labels.reverse();
     records.reverse();
     let mut chunks = RetainedChunks::merged(&records, &previous.chunks);
-    chunks.labels = Some(Arc::new(labels));
+    chunks.labels = Some(Arc::new(Labels(labels)));
     RetainedOutput {
         chunks,
         truncated,
