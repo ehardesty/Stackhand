@@ -46,8 +46,14 @@ impl ProjectInteraction {
         snapshot: &ProjectSnapshot,
         screen: Rect,
     ) -> Option<Dialog> {
+        self.scroll_limit = None;
         let mut d = self.build_dialog(snapshot)?;
         d.fit(screen);
+        self.scroll_limit = Some(
+            d.lines
+                .len()
+                .saturating_sub(screen.height.min(36).saturating_sub(2) as usize),
+        );
         match &mut self.panel {
             Panel::Help(top) | Panel::Confirm(_, top) => *top = d.top,
             _ => {}
@@ -126,6 +132,10 @@ impl ProjectInteraction {
             return Some(InputResult::Quit);
         }
         let code = key.code;
+        let page = self
+            .painted
+            .map_or(12, |a| a.height.min(36).saturating_sub(3).max(1) as usize);
+        let limit = self.scroll_limit.unwrap_or(usize::MAX);
         let selected = match &mut self.panel {
             Panel::Closed => return None,
             Panel::Find(..) => return Some(self.find_input(key)),
@@ -133,12 +143,7 @@ impl ProjectInteraction {
                 if matches!(code, KeyCode::Esc | KeyCode::Char('q' | '?')) {
                     self.panel = Panel::Closed;
                 } else {
-                    scroll(
-                        top,
-                        code,
-                        self.painted
-                            .map_or(12, |a| a.height.min(36).saturating_sub(3).max(1) as usize),
-                    );
+                    scroll(top, code, page, limit);
                 }
                 return Some(InputResult::Changed);
             }
@@ -166,7 +171,7 @@ impl ProjectInteraction {
                 KeyCode::Char('y') => Some(*action),
                 KeyCode::Esc | KeyCode::Char('q' | 'n') => None,
                 _ => {
-                    scroll(top, code, 10);
+                    scroll(top, code, page, limit);
                     return Some(InputResult::Changed);
                 }
             },
@@ -179,7 +184,7 @@ impl ProjectInteraction {
     }
 }
 
-pub(super) fn scroll(top: &mut usize, code: KeyCode, page: usize) {
+pub(super) fn scroll(top: &mut usize, code: KeyCode, page: usize, limit: usize) {
     *top = match code {
         KeyCode::Char('j') | KeyCode::Down => top.saturating_add(1),
         KeyCode::Char('k') | KeyCode::Up => top.saturating_sub(1),
@@ -187,5 +192,6 @@ pub(super) fn scroll(top: &mut usize, code: KeyCode, page: usize) {
         KeyCode::PageUp => top.saturating_sub(page),
         KeyCode::Home => 0,
         _ => *top,
-    };
+    }
+    .min(limit);
 }

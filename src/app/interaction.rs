@@ -61,6 +61,7 @@ pub(crate) struct ProjectUpdate {
 pub(crate) struct ProjectInteraction {
     console: ConsoleInteraction,
     panel: Panel,
+    scroll_limit: Option<usize>,
     nav: navigation::Navigation,
     pub(super) notice: Option<String>,
     selected: usize,
@@ -150,7 +151,9 @@ impl ProjectInteraction {
         let changed = self
             .console
             .apply_selection_moves(&mut self.selected, snapshot.processes.len());
-        self.nav.sync(snapshot, self.selected);
+        if self.nav.sync(snapshot, self.selected) {
+            self.console.clear_pane_warning();
+        }
         let process = &snapshot.processes[self.selected];
         self.start_anyway_available = process.lifecycle == Lifecycle::Waiting;
         self.terminal_available = process.terminal_mode == crate::model::TerminalMode::Pty
@@ -307,8 +310,15 @@ impl ProjectInteraction {
         retained: &RetainedOutput,
         console_area: Rect,
     ) -> InputResult {
-        if matches!(event, Event::Mouse(_))
-            || matches!(event, Event::Key(k) if k.kind==KeyEventKind::Press)
+        if matches!(
+            event,
+            Event::Mouse(MouseEvent {
+                kind: MouseEventKind::Down(_)
+                    | MouseEventKind::ScrollDown
+                    | MouseEventKind::ScrollUp,
+                ..
+            })
+        ) || matches!(event, Event::Key(k) if k.kind==KeyEventKind::Press)
         {
             self.notice = None;
         }
@@ -352,6 +362,7 @@ impl ProjectInteraction {
                     .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT)
                 && matches!(key.code, KeyCode::Char('p' | 'P'))
             {
+                self.nav.zoomed = false;
                 return self.route_profile_menu_key(key);
             }
         }

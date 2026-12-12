@@ -52,6 +52,12 @@ impl ProjectInteraction {
             self.panel = Panel::Help(0);
             return true;
         }
+        if c == 'z'
+            && self.console.view().mode == ConsoleViewMode::Console
+            && matches!(pane, SelectedPane::Logs(_))
+        {
+            return self.navigate(c);
+        }
         if !list {
             return false;
         }

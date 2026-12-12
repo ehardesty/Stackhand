@@ -706,6 +706,9 @@ fn append_process_list_controls(hints: &mut Vec<Hint>, view: ConsoleViewState) {
 }
 
 fn append_logs_controls(hints: &mut Vec<Hint>, view: ConsoleViewState) {
+    if view.zoomed {
+        hints.push(Hint::action("z: unzoom", VisibleAction::Zoom, Essential));
+    }
     hints.push(Hint::action("?: help", VisibleAction::Help, Useful));
     hints.push(Hint::text("j/k PgUp/PgDn: scroll", Extra));
     append_search_controls(hints, view);

@@ -14,7 +14,7 @@ pub(super) struct Navigation {
     pub zoomed: bool,
 }
 impl Navigation {
-    pub(super) fn sync(&mut self, s: &ProjectSnapshot, selected: usize) {
+    pub(super) fn sync(&mut self, s: &ProjectSnapshot, selected: usize) -> bool {
         if self.names.len() != s.processes.len() {
             self.names = s.processes.iter().map(|p| p.name.clone()).collect();
             self.states = s.processes.iter().map(row_state).collect();
@@ -29,7 +29,9 @@ impl Navigation {
             && last != selected
         {
             self.previous = Some(last);
+            return true;
         }
+        false
     }
     fn matches(&self, text: &str) -> Vec<usize> {
         let query = text.to_lowercase();

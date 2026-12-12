@@ -231,7 +231,7 @@ Use these keys while the Process list has focus:
 | `g` | Find a Process by name. Tab cycles results, Enter jumps and Esc cancels. |
 | `e` / `E` | Jump forward or backward to a problem or Waiting Process. |
 | `-` | Swap the current and previous selections. |
-| `z` | Zoom the console or restore the list. Process keys still work. |
+| `z` | Zoom the console or restore the list. Process keys still work. Opening Profiles restores the list. From child input use `Ctrl-A` then `z`. |
 | `a` | Open Project actions. |
 | `s` | Start the selected Process. |
 | `S` | Start a Waiting Process once without checking its Dependencies. |

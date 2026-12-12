@@ -20,9 +20,7 @@ const SIDE_LIST_MAX_WIDTH: u16 = PROCESS_TABLE_FULL_WIDTH + 2;
 ///
 /// A window at least twice as wide as it is tall, with room for both panes,
 /// puts the Process list beside the console so the console gets every row.
-/// Other windows stack the Process list above the console. The choice uses
-/// only the window size, so it changes only on a terminal resize, which also
-/// resizes the console.
+/// Other windows stack the Process list above the console. Zoom hides the list. Both resizing and zooming resize the console.
 pub fn project_layout(area: Rect, process_rows: usize) -> (Rect, Rect, Rect) {
     layout_for(area, process_rows, false)
 }

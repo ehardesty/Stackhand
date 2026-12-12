@@ -786,3 +786,40 @@ fn help_closes_without_quitting_and_prompt_text_keeps_ownership_of_shortcuts() {
     assert!(ui.dialog(&snapshot, area).is_none());
     assert!(ui.update_project(&snapshot).commands.is_empty());
 }
+
+#[test]
+fn zoom_uses_the_full_console_and_restores_the_list_before_opening_profiles() {
+    let snapshot = ProjectSnapshot {
+        base_profile_name: "base".into(),
+        selected_profile: None,
+        available_profiles: vec!["other".into()],
+        processes: vec![process("api", crate::model::ProcessKind::Service, 0)],
+        now_ms: 0,
+        shutdown: None,
+    };
+    let mut ui = ProjectInteraction::default();
+    ui.update_project(&snapshot);
+    let logs = RetainedOutput::default();
+    for area in [Rect::new(0, 0, 80, 24), Rect::new(0, 0, 180, 32)] {
+        let send = |ui: &mut ProjectInteraction, c| {
+            ui.route_input(
+                key(KeyCode::Char(c)),
+                1,
+                &SelectedPane::Logs(&logs),
+                &snapshot.processes[0],
+                &logs,
+                area,
+            )
+        };
+        send(&mut ui, 'z');
+        let (list, pane, _) = crate::tui::layout_for(area, 1, ui.zoomed());
+        assert!(list.is_empty());
+        assert_eq!(
+            pane_inner(pane),
+            Rect::new(1, 1, area.width - 2, area.height - 3)
+        );
+        send(&mut ui, 'p');
+        assert!(ui.profile_menu.is_open() && !ui.zoomed());
+        ui.profile_menu.close();
+    }
+}

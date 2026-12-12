@@ -34,7 +34,7 @@ impl ProjectInteraction {
             }
         }
 
-        if self.profile_menu_available {
+        if self.profile_menu_available && !self.zoomed() {
             let action = self.profile_menu.handle_mouse(&mouse);
             if action != ProjectProfileMenuAction::Ignored {
                 return self.handle_profile_menu_action(action);
