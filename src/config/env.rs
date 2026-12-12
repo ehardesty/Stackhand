@@ -239,15 +239,19 @@ fn strip_export_prefix(line: &str) -> &str {
 }
 
 pub(super) fn validate_key(key: &str) -> Result<(), String> {
+    validate_identifier(key, "environment key")
+}
+
+pub(super) fn validate_identifier(key: &str, kind: &str) -> Result<(), String> {
     let mut characters = key.chars();
     let Some(first) = characters.next() else {
-        return Err("environment key must not be empty".to_string());
+        return Err(format!("{kind} must not be empty"));
     };
     if !(first == '_' || first.is_ascii_alphabetic())
         || !characters.all(|character| character == '_' || character.is_ascii_alphanumeric())
     {
         return Err(format!(
-            "invalid environment key '{key}'; use ASCII letters, digits, and '_' with a letter or '_' first"
+            "invalid {kind} '{key}'. Use ASCII letters, digits, and '_' with a letter or '_' first"
         ));
     }
     Ok(())

@@ -48,7 +48,8 @@ pub(super) fn resolve(
         let fail = |detail: String| ConfigError {
             message: format!("Project variable '{name}': {detail}"),
         };
-        validate_key(name).map_err(fail)?;
+        super::env::validate_identifier(name, "Project variable name")
+            .map_err(|message| ConfigError { message })?;
         let value = match declaration {
             Declaration::Constant(value) => value.text(),
             Declaration::Input { from_env, default } => {
