@@ -296,6 +296,9 @@ impl LogLines for Rows<'_> {
                         selection: None,
                         highlight: None,
                         bookmarked: false,
+                        label: l
+                            .label
+                            .and_then(|(end, i)| (end > from).then(|| (end.min(to) - from, i))),
                     });
                     pos += 1;
                     if pos == end {

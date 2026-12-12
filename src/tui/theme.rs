@@ -77,6 +77,19 @@ impl Theme {
         Style::default().add_modifier(Modifier::REVERSED)
     }
 
+    pub(super) fn log_source(&self, index: usize) -> Style {
+        let palette = [
+            self.focus,
+            Color::Magenta,
+            Color::Green,
+            Color::Blue,
+            Color::Yellow,
+        ];
+        Style::default()
+            .fg(palette[index % palette.len()])
+            .add_modifier(Modifier::BOLD)
+    }
+
     pub(super) fn lifecycle(&self, tone: LifecycleTone) -> Style {
         let color = match tone {
             LifecycleTone::Muted => self.secondary,

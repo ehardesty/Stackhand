@@ -85,13 +85,14 @@ impl RetainedOutput {
             row.text.drain(..13);
             row.content_offset = row.content_offset.saturating_sub(13);
         }
-        if let Some(name) = self
+        if let Some((index, name)) = self
             .chunks
             .labels
             .as_ref()
             .and_then(|m| m.get(sequence(chunk)))
         {
             let prefix = format!("[{name}] ");
+            row.label = Some((prefix.len(), index));
             row.text.insert_str(0, &prefix);
             row.content_offset += prefix.len();
         }
@@ -159,6 +160,7 @@ impl RetainedOutput {
 fn history_limit_line() -> crate::tui::PipeLine {
     crate::tui::PipeLine {
         bookmarked: false,
+        label: None,
         text: "[history limit: older Logs output removed]".to_string(),
         marker: true,
         source: None,
@@ -178,6 +180,7 @@ fn formatted_line(chunk: &RetainedChunk, line: usize) -> Option<crate::tui::Pipe
             ..
         } => (line == 0).then(|| PipeLine {
             bookmarked: false,
+            label: None,
             text: format!("{} {label}", timestamp(*observed_at_ms)),
             marker: true,
             source: Some((*sequence, 0)),
@@ -202,6 +205,7 @@ fn formatted_line(chunk: &RetainedChunk, line: usize) -> Option<crate::tui::Pipe
             let content_offset = prefix.len();
             Some(PipeLine {
                 bookmarked: false,
+                label: None,
                 text: format!("{prefix}{value}"),
                 marker: false,
                 source: Some((*sequence, line)),

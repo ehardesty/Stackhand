@@ -5,11 +5,13 @@ use std::collections::BinaryHeap;
 
 // Each entry ends a consecutive group of records from the same Process.
 // Store one label per group, even for a burst of thousands of lines.
-pub(super) struct Labels(Vec<(u64, Arc<str>)>);
+pub(super) struct Labels(Vec<(u64, usize, Arc<str>)>);
 impl Labels {
-    pub(super) fn get(&self, sequence: u64) -> Option<&str> {
-        let i = self.0.partition_point(|(end, _)| *end < sequence);
-        self.0.get(i).map(|(_, name)| name.as_ref())
+    pub(super) fn get(&self, sequence: u64) -> Option<(usize, &str)> {
+        let i = self.0.partition_point(|(end, ..)| *end < sequence);
+        self.0
+            .get(i)
+            .map(|(_, index, name)| (*index, name.as_ref()))
     }
 }
 
@@ -109,7 +111,7 @@ fn merge(inputs: &[(&str, RetainedOutput)], previous: &RetainedOutput) -> Retain
                 break 'merge;
             }
             if first {
-                labels.push((end, names[i].clone()));
+                labels.push((end, i, names[i].clone()));
                 first = false;
             }
             records.push(c);

@@ -167,6 +167,8 @@ pub struct ProcessRowView {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PipeLine {
     pub bookmarked: bool,
+    /// Width in bytes and palette index of a Combined Logs source label.
+    pub(crate) label: Option<(usize, usize)>,
     pub text: String,
     pub marker: bool,
     /// Retained Logs source location: observation sequence and line index.
@@ -244,7 +246,10 @@ fn render_scrollbar(frame: &mut Frame<'_>, scrollbar: ConsoleScrollbar, pane: Re
 fn styled_pipe_line(line: &PipeLine) -> ratatui::text::Line<'_> {
     use ratatui::text::Span;
 
-    let mut breaks = vec![0, line.text.len()];
+    let mut breaks = vec![0, line.text.len(), line.content_offset];
+    if let Some((end, _)) = line.label {
+        breaks.push(end);
+    }
     for (start, end) in [line.highlight, line.selection].into_iter().flatten() {
         breaks.push(start.min(line.text.len()));
         breaks.push(end.min(line.text.len()));
@@ -257,8 +262,12 @@ fn styled_pipe_line(line: &PipeLine) -> ratatui::text::Line<'_> {
         .map(|range| {
             let start = range[0];
             let end = range[1];
-            let mut style = if line.marker {
+            let mut style = if let Some((_, index)) = line.label.filter(|(end, _)| start < *end) {
+                TERMINAL_THEME.log_source(index)
+            } else if line.marker {
                 TERMINAL_THEME.secondary_text()
+            } else if start < line.content_offset {
+                TERMINAL_THEME.secondary_text().add_modifier(Modifier::DIM)
             } else {
                 Style::default()
             };
