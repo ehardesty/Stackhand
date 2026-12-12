@@ -85,3 +85,23 @@ fn start_default_during_stop_recovers_a_slow_non_autostart_prerequisite() {
     assert_eq!(h.process("db").current_run, Some(2));
     assert_eq!(h.process("api").current_run, Some(2));
 }
+
+#[test]
+fn stopped_failed_prerequisite_can_start_again_without_an_explicit_retry() {
+    let mut api = depending_on("api", &["db"]);
+    api.autostart = Autostart::Yes;
+    let mut db = simple("db", ProcessKind::Service, Enabled::Yes, Autostart::No);
+    db.restart.policy = crate::model::RestartPolicy::OnFailure;
+    db.restart.max_restarts = 0;
+    let mut h = Harness::new(EffectiveProject::new(vec![api, db]).unwrap());
+    h.report_spawns();
+    h.command(Command::Project(StartDefault));
+    h.event(finished("db", 1, Some(7)));
+    assert!(h.process("db").automatic_restart_budget.exhausted);
+    h.command(Command::Project(StopAll));
+    h.command(Command::Project(RetryFailed));
+    assert_eq!(h.process("db").current_run, None);
+    h.command(Command::Project(StartDefault));
+    assert_eq!(h.process("db").current_run, Some(2));
+    assert_eq!(h.process("api").current_run, Some(2));
+}

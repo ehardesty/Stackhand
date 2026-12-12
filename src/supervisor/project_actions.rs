@@ -89,9 +89,7 @@ impl Core {
                 };
                 let entry = &mut self.lifecycles[i];
                 // A new explicit request can release an exhausted dependency.
-                if p.current_run.is_none()
-                    && (target || (p.failure.is_some() && p.lifecycle == Lifecycle::Stopped))
-                {
+                if p.current_run.is_none() && (target || p.lifecycle == Lifecycle::Stopped) {
                     entry.prepare_start_request(RunTrigger::Manual);
                 }
                 entry.require_running(trigger);

@@ -319,10 +319,10 @@ A full historical database is not required.
 The product supports:
 
 - Start Default: start enabled autostart Processes and their Dependencies;
-- Start All includes optional enabled Processes and preserves completed One-shots
+- Start All includes optional enabled Processes and preserves completed One-shots;
 - stop all;
-- Restart active Services (starting or running)
-- Retry failed (settled failures)
+- Restart active Services (starting or running);
+- Retry failed (settled failures);
 - cycle the Project Profile for future Runs;
 - apply pending profile changes to affected active Processes;
 - start selected;
@@ -335,7 +335,7 @@ The product supports:
 
 ### 27.1 Start Default and Start All
 
-Both actions recursively schedule required enabled Dependencies. Processes remain visibly blocked until gates are satisfied. Starting a Process sets it and each scheduled prerequisite to desired running. Disabled Dependencies remain disabled and block the request.
+Both actions recursively schedule required enabled Dependencies. A failed prerequisite may start again. A stopping prerequisite waits for cleanup. Processes remain visibly blocked until gates are satisfied. Starting a Process sets it and each scheduled prerequisite to desired running. Disabled Dependencies remain disabled and block the request.
 
 Start Anyway is available only for a selected Waiting Process. It starts one
 Run without requiring its Dependencies. Existing Dependency work continues.
@@ -343,7 +343,7 @@ Later Runs use the configured Dependency gates again.
 
 ### 27.2 Stop all
 
-Stop-all suppresses automatic restarts for the action and drives desired state to stopped. The user may later start processes again within the same session.
+Stop-all suppresses automatic restarts for the action and drives desired state to stopped. Stopping a settled Service that still wants to run removes it from Retry failed. Its Run history remains available. The user may later start Processes again within the same session.
 
 ### 27.3 Restart active Services and Retry failed
 

@@ -66,8 +66,11 @@ impl ProjectInteraction {
                 if action.targets(p) {
                     return Some(p.name.clone());
                 }
-                (p.current_run.is_none() || p.lifecycle == Lifecycle::Stopping)
-                    .then(|| format!("{} (Dependency)", p.name))
+                matches!(
+                    p.lifecycle,
+                    Lifecycle::Idle | Lifecycle::Stopped | Lifecycle::Stopping
+                )
+                .then(|| format!("{} (Dependency)", p.name))
             })
             .collect::<Vec<_>>();
         let mut dialog = Dialog::default();

@@ -452,6 +452,7 @@ impl ProcessLifecycle {
             // Explicitly stopping a settled failure opts out of Retry failed.
             // Its full diagnostic stays in recent Runs.
             self.failure = None;
+            self.awaiting_manual_restart = false;
         }
         if self.restart_backoff.is_some() {
             self.clear_restart_state();
