@@ -68,10 +68,11 @@ impl ProcessLogs {
     }
     pub(crate) fn reset_page(&mut self) {
         self.scroll = PipeScroll::default();
+        self.unseen_output = false;
         self.view.follow();
     }
-    pub(crate) fn clear_selection(&mut self) {
-        self.scroll.clear_selection();
+    pub(crate) fn clear_selection(&mut self) -> bool {
+        self.scroll.clear_selection()
     }
     pub(crate) fn anchor(&self) -> Option<(u64, usize)> {
         self.view
@@ -118,12 +119,12 @@ impl ProcessLogs {
     pub(crate) fn refresh(&mut self, output: &RetainedOutput) -> bool {
         if self
             .generation
-            .is_some_and(|previous| previous != output.generation)
+            .is_some_and(|previous| previous != output.content_generation())
             && !self.scroll.following()
         {
             self.unseen_output = true;
         }
-        self.generation = Some(output.generation);
+        self.generation = Some(output.content_generation());
         let previous = self.view.current_match();
         let changed = self.view.refresh(output);
         let layout = self.view.shown(output);
@@ -294,7 +295,12 @@ impl ProcessLogs {
         output: &RetainedOutput,
         pane_rows: usize,
     ) -> LogsInput {
-        self.wrap.update(self.view.shown(output));
+        if matches!(
+            action,
+            LogViewAction::Refiltered | LogViewAction::ShowMatch(_) | LogViewAction::Changed
+        ) {
+            self.wrap.update(self.view.shown(output));
+        }
         match action {
             LogViewAction::Ignored => LogsInput::Ignored,
             LogViewAction::Changed => LogsInput::Changed,

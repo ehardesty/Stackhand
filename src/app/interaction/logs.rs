@@ -11,11 +11,13 @@ pub(super) struct Reading {
     pub marked: BTreeSet<usize>,
     saved: Option<(usize, ProcessLogs)>,
     pub(super) current: bool,
-    hide_time: bool,
+    pub(super) hide_time: bool,
     wrap: bool,
     pub bookmarks: BTreeSet<Source>,
+    prune: bool,
     jump: Option<Source>,
     pub revision: u64,
+    pub(super) last_export: Option<std::path::PathBuf>,
 }
 
 impl ProjectInteraction {
@@ -63,7 +65,19 @@ impl ProjectInteraction {
         outputs: &OutputViews,
         s: &ProjectSnapshot,
     ) -> &'a RetainedOutput {
-        self.reading.bookmarks.retain(|s| outputs.retains(*s));
+        if std::mem::take(&mut self.reading.prune) {
+            outputs.prune(&mut self.reading.bookmarks);
+        }
+        let process = &s.processes[self.selected];
+        if !self.combined()
+            && process.current_run.is_some()
+            && process.terminal_mode == crate::model::TerminalMode::Pty
+            && self.logs[self.selected].representation(true) == OutputRepresentation::Terminal
+            && cache.has_single(process.process_id.get() as usize, self.reading.current)
+        {
+            return cache.cached();
+        }
+
         cache.snapshot(
             outputs,
             &self.members(s),
@@ -110,7 +124,14 @@ impl ProjectInteraction {
         if !list && !console_logs {
             return false;
         }
-        if self.combined() && matches!(key.code, KeyCode::Char('L' | 'l') | KeyCode::Esc) {
+        if self.combined() && key.code == KeyCode::Char('l') {
+            self.notice = Some("L closes Combined Logs".into());
+            return true;
+        }
+        if self.combined() && key.code == KeyCode::Esc {
+            return self.logs[self.selected].clear_selection();
+        }
+        if self.combined() && key.code == KeyCode::Char('L') {
             self.close_combined();
             return true;
         }
@@ -185,13 +206,14 @@ impl ProjectInteraction {
                     .filter(|s| logs.visible(*s))
                     .unwrap_or(anchor);
                 if c == 'b' {
+                    self.reading.prune = true;
                     self.notice = Some(
                         if self.reading.bookmarks.remove(&source) {
                             "Bookmark removed"
                         } else if output.display_position(Some(source)).is_none() {
                             "Line expired"
                         } else if self.reading.bookmarks.len() >= 256 {
-                            "Bookmark limit reached"
+                            "Bookmark limit reached · expired marks cleared on refresh"
                         } else {
                             self.reading.bookmarks.insert(source);
                             "Bookmarked"

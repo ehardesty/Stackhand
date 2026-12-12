@@ -83,6 +83,16 @@ impl ProjectInteraction {
                 dialog
                     .lines
                     .push("Logs may contain secrets. The file remains after exit.".into());
+                if self.combined() {
+                    dialog
+                        .lines
+                        .push("Combined Logs include up to 16,384 records within 4 MiB.".into());
+                }
+                if let Some(path) = &self.reading.last_export {
+                    dialog
+                        .lines
+                        .push(format!("Last export · {}", path.display()).into());
+                }
                 return Some(dialog);
             }
             Panel::Closed | Panel::Inspect { .. } => return None,

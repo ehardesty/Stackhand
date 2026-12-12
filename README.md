@@ -256,7 +256,8 @@ active Processes until you apply the change with `R`.
 
 Press Space in the Process list to mark or unmark a Process. `L` opens
 Combined Logs for the marked Processes, or the selection when no marks
-are set. `L` or Escape closes this view. Selecting another Process also
+are set. `L` closes this view. Escape clears a text selection first, then
+returns focus to the Process list. Selecting another Process also
 returns to individual output. Combined Logs have their own search and
 filter. Close the view before using lifecycle commands.
 
@@ -278,7 +279,10 @@ their configured limits.
 Up to 256 bookmarks follow their source lines across views and expire with
 history. Export includes markers and may contain secrets. Stackhand creates
 a new owner-only file in the system temporary directory and shows its path
-in the header. The file remains after exit.
+in the header. Press `o` again to see the last successful path. Export uses
+the displayed timestamp setting and Combined Logs limits. Only completed
+exports get a `.log` name. Quitting mid-export may leave a private
+`.log.partial` file. Saved files remain after exit.
 
 ### Inspecting a Process
 

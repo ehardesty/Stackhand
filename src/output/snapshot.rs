@@ -62,6 +62,9 @@ impl super::LogLines for RetainedOutput {
 }
 
 impl RetainedOutput {
+    pub(crate) fn content_generation(&self) -> u64 {
+        self.chunks.content_generation.unwrap_or(self.generation)
+    }
     /// Format one display row.
     pub(super) fn display_line(&self, position: usize) -> Option<crate::tui::PipeLine> {
         if self.truncated && position == 0 {

@@ -95,7 +95,8 @@ impl ProjectInteraction {
         for (i, row) in rows.iter_mut().enumerate() {
             if self.reading.marked.contains(&i) {
                 row.name.insert_str(0, "✓ ");
-            } else if self.nav.unseen[i] {
+            }
+            if self.nav.unseen[i] {
                 row.name.insert_str(0, "• ");
             }
         }

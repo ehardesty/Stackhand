@@ -35,13 +35,18 @@ impl ProjectInteraction {
                 self.nav.name(self.selected).to_string()
             };
             let title = format!(
-                "Stackhand · {scope} · {}{}",
+                "Stackhand · {scope} · {}{} · {}",
                 if self.reading.current {
                     "current Run"
                 } else {
                     "retained Runs"
                 },
-                if filter.is_some() { " · filtered" } else { "" }
+                if filter.is_some() { " · filtered" } else { "" },
+                if self.reading.hide_time {
+                    "timestamps hidden"
+                } else {
+                    "UTC timestamps"
+                }
             );
             let (send, receive) = mpsc::channel();
             match std::thread::Builder::new()
@@ -71,7 +76,11 @@ impl ProjectInteraction {
             return false;
         };
         let message = match rx.try_recv() {
-            Ok(Ok(path)) => format!("Saved {}", path.display()),
+            Ok(Ok(path)) => {
+                let message = format!("Saved {}", path.display());
+                self.reading.last_export = Some(path);
+                message
+            }
             Ok(Err(e)) => format!("Export failed · {e}"),
             Err(mpsc::TryRecvError::Empty) => return false,
             Err(mpsc::TryRecvError::Disconnected) => "Export stopped".into(),
@@ -87,11 +96,14 @@ fn write(
     output: &RetainedOutput,
     filter: Option<&LineFilter>,
 ) -> io::Result<()> {
+    // Publish the final name only after flushing the complete snapshot.
+    // A hard link, unlike rename, never replaces an existing destination.
+    let partial = path.with_extension("log.partial");
     let file = OpenOptions::new()
         .write(true)
         .create_new(true)
         .mode(0o600)
-        .open(path)?;
+        .open(&partial)?;
     let result = (|| {
         let mut writer = BufWriter::new(file);
         writeln!(writer, "{title}")?;
@@ -105,11 +117,10 @@ fn write(
                 writeln!(writer, "{}", row.text)?;
             }
         }
-        writer.flush()
+        writer.flush()?;
+        std::fs::hard_link(&partial, path)
     })();
-    if result.is_err() {
-        let _ = std::fs::remove_file(path);
-    }
+    let _ = std::fs::remove_file(&partial);
     result
 }
 

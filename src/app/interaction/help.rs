@@ -102,7 +102,7 @@ impl ProjectInteraction {
         if self.combined() {
             d.lines.push("Combined Logs".bold().into());
             d.lines
-                .push("  L or Esc      Close to use individual Process actions".into());
+                .push("  L             Close to use individual Process actions".into());
             d.lines
                 .push("  z             Zoom / restore console".into());
             d.lines

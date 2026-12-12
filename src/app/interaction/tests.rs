@@ -834,3 +834,5 @@ fn zoom_uses_the_full_console_and_restores_the_list_before_opening_profiles() {
         ui.profile_menu.close();
     }
 }
+
+mod logs;

@@ -162,6 +162,12 @@ Ctrl-A         focus console / enter console context
 
 In a search or filter prompt, `Tab` commits the prompt and opens the other one, `Enter` commits, `Esc` or `Ctrl-C` restores the committed value, and `Ctrl-U` clears the text. A search prompt opens empty and a filter prompt opens with the current filter; committing an empty prompt clears it. After a search, `n`/`F3`/`Enter` and `N`/`Shift-F3`/`Shift-Enter` visit matches.
 
+With Logs focused, `L`, `[`, `]`, `C`, `b`, `'`, `"`, `t`, `w`, `o`, `z` and `?`
+also work. Space marks Processes only from the list. Escape clears a Logs
+selection before returning focus to the list. Use `L` to close Combined Logs.
+Export respects the current Run scope, filter and timestamp setting. Combined
+Logs and their export include up to 16,384 records within 4 MiB.
+
 When the console is in child input mode:
 
 ```text

@@ -12,6 +12,18 @@ pub(crate) struct ScopeCache {
     shown: RetainedOutput,
 }
 impl ScopeCache {
+    // A PTY has a separate live Terminal. While it owns the pane, reuse
+    // the last matching Logs snapshot until the user asks to see Logs.
+    pub fn has_single(&self, id: usize, current: bool) -> bool {
+        !self.combined
+            && self.current == current
+            && matches!(self.members.as_slice(),[(member,_)] if *member==id)
+    }
+
+    pub fn cached(&self) -> &RetainedOutput {
+        &self.shown
+    }
+
     pub fn snapshot(
         &mut self,
         outputs: &OutputViews,
@@ -38,6 +50,15 @@ impl ScopeCache {
                 self.members.push((i, snapshot.generation));
                 if current {
                     snapshot.chunks.retain_run(snapshot.latest_run);
+                    if matches!(
+                        snapshot.chunks.first(),
+                        Some(RetainedChunk::Marker {
+                            kind: MarkerKind::Start,
+                            ..
+                        })
+                    ) {
+                        snapshot.truncated = false;
+                    }
                 }
                 snapshots.push((name, snapshot));
             }
@@ -46,6 +67,9 @@ impl ScopeCache {
             } else {
                 snapshots.pop().expect("one selected Process").1
             };
+            // A view change invalidates the filter and search, but returning
+            // to a paused Process is not itself new output.
+            self.shown.chunks.content_generation = Some(self.shown.generation);
             self.shown.generation = self.generation;
         }
         self.shown.chunks.hide_time = hide_time;
@@ -93,6 +117,9 @@ fn merge(inputs: &[(&str, RetainedOutput)], previous: &RetainedOutput) -> Retain
     RetainedOutput {
         chunks,
         truncated,
+        generation: inputs
+            .iter()
+            .fold(0u64, |sum, (_, s)| sum.wrapping_add(s.generation)),
         ..Default::default()
     }
 }
@@ -111,15 +138,17 @@ impl ProcessOutput {
 }
 
 impl OutputViews {
-    pub(crate) fn retains(&self, source: (u64, usize)) -> bool {
+    pub(crate) fn prune(&self, marks: &mut std::collections::BTreeSet<(u64, usize)>) {
         let project = self.handles[0].project.lock();
-        project.processes.iter().any(|p| {
-            p.chunks.position(source).is_some()
-                || p.pending
-                    .iter()
-                    .flatten()
-                    .any(|line| line.sequence == source.0)
-        })
+        marks.retain(|&source| {
+            project.processes.iter().any(|p| {
+                p.chunks.position(source).is_some()
+                    || p.pending
+                        .iter()
+                        .flatten()
+                        .any(|line| line.sequence == source.0)
+            })
+        });
     }
 }
 
