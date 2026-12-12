@@ -5,6 +5,8 @@ use crate::tui::{VisibleAction, VisibleActionEvent};
 
 fn row(name: &str, status: &str, selected: bool) -> ProcessRowView {
     ProcessRowView {
+        marked: false,
+        unseen: false,
         name: name.to_string(),
         status: status.to_string(),
         state: crate::tui::RowState::Ready,
@@ -24,6 +26,8 @@ fn row_with_metrics(
     selected: bool,
 ) -> ProcessRowView {
     ProcessRowView {
+        marked: false,
+        unseen: false,
         name: name.to_string(),
         status: status.to_string(),
         state: crate::tui::RowState::Ready,
@@ -90,8 +94,13 @@ fn buffer_line(buffer: &ratatui::buffer::Buffer, row: u16) -> String {
         .collect()
 }
 
+fn text_column(line: &str, text: &str) -> Option<usize> {
+    use unicode_width::UnicodeWidthStr;
+    line.split_once(text).map(|(before, _)| before.width())
+}
+
 fn text_end(line: &str, text: &str) -> Option<usize> {
-    line.find(text).map(|start| start + text.len())
+    text_column(line, text).map(|start| start + unicode_width::UnicodeWidthStr::width(text))
 }
 
 #[test]
@@ -129,8 +138,8 @@ fn process_groups_render_as_non_selected_headings_with_indented_members() {
     assert!(buffer_line(&buffer, 3).contains("  database"));
     assert!(buffer_line(&buffer, 4).contains("Application"));
     assert!(buffer_line(&buffer, 5).contains("  api"));
-    assert!(!buffer[(1, 4)].modifier.contains(Modifier::REVERSED));
-    assert!(buffer[(1, 5)].modifier.contains(Modifier::REVERSED));
+    assert_eq!(buffer[(1, 4)].symbol(), "A");
+    assert_eq!(buffer[(1, 5)].symbol(), "›");
 }
 
 #[test]
@@ -165,38 +174,42 @@ fn secondary_chrome_uses_the_legible_terminal_palette_role() {
     assert_eq!(buffer[(list.x, list.y)].fg, ratatui::style::Color::Cyan);
     assert_eq!(
         buffer[(console.x, console.y)].fg,
-        ratatui::style::Color::Gray
+        ratatui::style::Color::Reset
     );
-    // The mode badge uses the focus role; footer chrome after it stays gray.
+    // The mode badge uses the focus role; footer text inherits the host foreground.
     let badge_width = " PROCESSES ".len() as u16;
     assert_eq!(buffer[(footer.x, footer.y)].fg, ratatui::style::Color::Cyan);
     assert_eq!(
         buffer[(footer.x + badge_width, footer.y)].fg,
-        ratatui::style::Color::Gray
+        ratatui::style::Color::Reset
     );
 }
 
 #[test]
-fn exactly_the_selected_row_is_reversed_without_replacing_its_state_color() {
-    let mut rows = [row("web", "Ready", false), row("db", "Waiting", true)];
+fn marks_and_selection_do_not_shift_names_or_obscure_status_colors() {
+    let mut rows = [row("web", "Ready", true), row("db", "Waiting", false)];
     rows[1].state = crate::tui::RowState::Waiting;
-    let buffer = rendered(&rows);
-
-    // The table header occupies row 1; Process rows start on row 2.
-    let web_reversed = buffer[(1, 2)].modifier.contains(Modifier::REVERSED);
-    let db_reversed = buffer[(1, 3)].modifier.contains(Modifier::REVERSED);
-    assert!(!web_reversed);
-    assert!(db_reversed);
-
-    let selected = buffer_line(&buffer, 3);
-    let status_column = selected.find("Waiting").expect("status renders") as u16;
-    assert_eq!(buffer[(status_column, 3)].fg, ratatui::style::Color::Yellow);
-    assert!(
-        buffer[(status_column, 3)]
-            .modifier
-            .contains(Modifier::REVERSED)
-    );
-    assert_eq!(buffer[(1, 3)].fg, ratatui::style::Color::Reset);
+    let before = rendered(&rows);
+    rows[0].selected = false;
+    rows[0].marked = true;
+    rows[0].unseen = true;
+    rows[1].selected = true;
+    let after = rendered(&rows);
+    assert!(buffer_line(&after, 2).contains("•✓ web"));
+    assert!(buffer_line(&after, 3).contains("›  db"));
+    for (y, key) in [(2, "w"), (3, "d")] {
+        let col = |b: &Buffer| {
+            (0..b.area.width)
+                .find(|&x| b[(x, y)].symbol() == key)
+                .unwrap()
+        };
+        assert_eq!(col(&before), col(&after));
+    }
+    let status = (0..after.area.width)
+        .find(|&x| after[(x, 3)].symbol() == "W")
+        .unwrap();
+    assert_eq!(after[(status, 3)].fg, ratatui::style::Color::Yellow);
+    assert!(!after[(status, 3)].modifier.contains(Modifier::REVERSED));
 }
 
 #[test]
@@ -209,8 +222,8 @@ fn metric_cells_render_in_aligned_columns_when_they_fit() {
     let header = buffer_line(&buffer, 1);
     let first = buffer_line(&buffer, 2);
 
-    assert_eq!(header.find("Process"), first.find("web"));
-    assert_eq!(header.find("Status"), first.find("Ready"));
+    assert_eq!(text_column(&header, "Process"), text_column(&first, "web"));
+    assert_eq!(text_column(&header, "Status"), text_column(&first, "Ready"));
     assert_eq!(text_end(&header, "CPU"), text_end(&first, "3.2%"));
     assert_eq!(text_end(&header, "Memory"), text_end(&first, "184M"));
 }
@@ -374,14 +387,6 @@ fn missing_metrics_render_without_metric_cells() {
     let text = buffer_text(&render_rows_at(&rows, 40, 18));
     assert!(text.contains("web"), "{text:?}");
     assert!(text.contains("Stopped"), "{text:?}");
-}
-
-#[test]
-fn a_single_row_keeps_one_valid_selection() {
-    let rows = [row("only", "Stopped", true)];
-    let buffer = rendered(&rows);
-
-    assert!(buffer[(1, 2)].modifier.contains(Modifier::REVERSED));
 }
 
 #[test]

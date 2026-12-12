@@ -6,7 +6,6 @@ use ratatui::style::{Color, Modifier, Style};
 pub(super) struct Theme {
     focus: Color,
     copy: Color,
-    secondary: Color,
     info: Color,
     success: Color,
     warning: Color,
@@ -37,7 +36,6 @@ pub(super) enum ModeTone {
 pub(super) const TERMINAL_THEME: Theme = Theme {
     focus: Color::Cyan,
     copy: Color::Yellow,
-    secondary: Color::Gray,
     info: Color::Cyan,
     success: Color::Green,
     warning: Color::Yellow,
@@ -54,11 +52,14 @@ impl Theme {
     }
 
     pub(super) fn inactive_border(&self) -> Style {
-        Style::default().fg(self.secondary)
+        self.secondary_text().add_modifier(Modifier::DIM)
     }
 
     pub(super) fn secondary_text(&self) -> Style {
-        Style::default().fg(self.secondary)
+        // ANSI 7 can be indistinguishable from a light background.
+        Style::default()
+            .fg(Color::Reset)
+            .remove_modifier(Modifier::DIM)
     }
 
     pub(super) fn link(&self) -> Style {
@@ -78,13 +79,7 @@ impl Theme {
     }
 
     pub(super) fn log_source(&self, index: usize) -> Style {
-        let palette = [
-            self.focus,
-            Color::Magenta,
-            Color::Green,
-            Color::Blue,
-            Color::Yellow,
-        ];
+        let palette = [self.focus, Color::Magenta, Color::Green, Color::Yellow];
         Style::default()
             .fg(palette[index % palette.len()])
             .add_modifier(Modifier::BOLD)
@@ -92,7 +87,7 @@ impl Theme {
 
     pub(super) fn lifecycle(&self, tone: LifecycleTone) -> Style {
         let color = match tone {
-            LifecycleTone::Muted => self.secondary,
+            LifecycleTone::Muted => return self.inactive_border(),
             LifecycleTone::Info => self.info,
             LifecycleTone::Success => self.success,
             LifecycleTone::Warning => self.warning,
@@ -114,9 +109,12 @@ impl Theme {
 
     /// The shown console view. Focus color marks that keys reach the console.
     pub(super) fn active_tab(&self, focused: bool) -> Style {
-        Style::default()
-            .fg(if focused { self.focus } else { self.secondary })
-            .add_modifier(Modifier::BOLD | Modifier::REVERSED)
+        let base = self.secondary_text().add_modifier(Modifier::BOLD);
+        if focused {
+            base.fg(self.focus).add_modifier(Modifier::REVERSED)
+        } else {
+            base
+        }
     }
 
     /// Text the user is typing.
@@ -125,23 +123,13 @@ impl Theme {
     }
 
     pub(super) fn footer(&self, warning: bool) -> Style {
-        Style::default().fg(if warning {
-            self.warning
-        } else {
-            self.secondary
-        })
+        Style::default().fg(if warning { self.warning } else { Color::Reset })
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn terminal_theme_keeps_secondary_content_out_of_bright_black() {
-        assert_eq!(TERMINAL_THEME.secondary_text().fg, Some(Color::Gray));
-        assert_ne!(TERMINAL_THEME.secondary_text().fg, Some(Color::DarkGray));
-    }
 
     #[test]
     fn focus_copy_and_warning_roles_stay_distinct() {
@@ -154,7 +142,7 @@ mod tests {
     fn lifecycle_roles_use_terminal_palette_colors() {
         assert_eq!(
             TERMINAL_THEME.lifecycle(LifecycleTone::Muted).fg,
-            Some(Color::Gray)
+            Some(Color::Reset)
         );
         assert_eq!(
             TERMINAL_THEME.lifecycle(LifecycleTone::Info).fg,

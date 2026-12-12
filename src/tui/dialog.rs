@@ -19,11 +19,17 @@ pub(crate) struct Dialog {
     pub top: usize,
     pub hint: String,
     pub width: Option<u16>,
+    pub continuation_indent: usize,
 }
 
 impl Dialog {
     fn width(&self, screen: Rect) -> u16 {
-        screen.width.min(self.width.unwrap_or(92))
+        let width = self.width.unwrap_or(92);
+        if screen.width.saturating_sub(width) < 16 {
+            screen.width
+        } else {
+            width
+        }
     }
 
     pub fn fit(&mut self, screen: Rect) {
@@ -40,7 +46,12 @@ impl Dialog {
             if line.width() <= width {
                 self.lines.push(line);
             } else {
-                wrap(&mut self.lines, line, width);
+                wrap(
+                    &mut self.lines,
+                    line,
+                    width,
+                    self.continuation_indent.min(width / 2),
+                );
             }
         }
         let rows = usize::from(screen.height.min(36).saturating_sub(2));
@@ -110,11 +121,12 @@ impl Dialog {
 
 // Prefer word boundaries, but always advance through an unbroken name or path.
 // Preserve grapheme clusters and span styles across continuation rows.
-fn wrap(out: &mut Vec<Line<'static>>, line: Line<'static>, width: usize) {
+fn wrap(out: &mut Vec<Line<'static>>, line: Line<'static>, width: usize, indent: usize) {
     let glyphs: Vec<_> = line.styled_graphemes(Style::default()).collect();
     let mut start = 0;
     while start < glyphs.len() {
-        let mut cells = 0;
+        let padding = if start == 0 { 0 } else { indent };
+        let mut cells = padding;
         let mut end = start;
         let mut space = None;
         while let Some(g) = glyphs.get(end) {
@@ -131,6 +143,9 @@ fn wrap(out: &mut Vec<Line<'static>>, line: Line<'static>, width: usize) {
             end = space.unwrap_or(end);
         }
         let mut spans: Vec<Span<'static>> = Vec::new();
+        if padding > 0 {
+            spans.push(Span::raw(" ".repeat(padding)));
+        }
         for g in &glyphs[start..end] {
             if let Some(s) = spans.last_mut()
                 && s.style == g.style

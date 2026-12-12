@@ -148,6 +148,8 @@ pub enum ProcessListRow {
 /// One projected Process list row. Labels are projections of structured
 /// snapshot state, never stored authoritative strings.
 pub struct ProcessRowView {
+    pub(crate) marked: bool,
+    pub(crate) unseen: bool,
     pub name: String,
     pub status: String,
     pub(crate) state: super::RowState,
@@ -466,7 +468,22 @@ fn render_process_table(
 ) -> Option<Rect> {
     let inner = pane_inner(pane);
     let (show_profile, show_ports, show_metrics) = table_visibility(rows, inner.width);
-    let mut heading_cells = vec![Cell::from("Process"), Cell::from("Status")];
+    let widths = table_widths(show_profile, show_ports, show_metrics);
+    let columns = Layout::horizontal(widths.clone())
+        .flex(Flex::Start)
+        .spacing(1)
+        .split(inner);
+    let name_width = usize::from(columns[0].width);
+    let status_width = usize::from(columns[1].width);
+    let gutter = if name_width >= 9 {
+        3
+    } else {
+        name_width.saturating_sub(3).min(2)
+    };
+    let mut heading_cells = vec![
+        Cell::from(format!("{:gutter$}Process", "")),
+        Cell::from("Status"),
+    ];
     if show_profile {
         heading_cells.push(Cell::from("Profile"));
     }
@@ -480,30 +497,20 @@ fn render_process_table(
     // One column schema: the group headings and every Process row share the
     // heading cell count.
     let column_count = heading_cells.len();
-    let has_groups = process_list
-        .iter()
-        .any(|row| matches!(row, ProcessListRow::Heading(_)));
     let mut table_rows = Vec::with_capacity(process_list.len());
     for list_row in process_list {
         match list_row {
             ProcessListRow::Heading(group) => {
                 let mut cells = vec![Cell::from(group.as_str())];
                 cells.resize_with(column_count, || Cell::from(""));
-                table_rows.push(
-                    Row::new(cells)
-                        .style(TERMINAL_THEME.secondary_text().add_modifier(Modifier::BOLD)),
-                );
+                table_rows
+                    .push(Row::new(cells).style(Style::default().add_modifier(Modifier::BOLD)));
             }
             ProcessListRow::Process(index) => {
                 let row = &rows[*index];
-                let name = if has_groups {
-                    format!("  {}", row.name)
-                } else {
-                    row.name.clone()
-                };
                 let mut cells = vec![
-                    Cell::from(name),
-                    Cell::from(row.status.as_str())
+                    process_name(row, gutter, name_width, mode),
+                    Cell::from(fit_text(&row.status, status_width))
                         .style(TERMINAL_THEME.lifecycle(row.state.tone())),
                 ];
                 if show_profile {
@@ -520,23 +527,19 @@ fn render_process_table(
             }
         }
     }
-    let widths = table_widths(show_profile, show_ports, show_metrics);
     let headings =
-        Row::new(heading_cells).style(TERMINAL_THEME.secondary_text().add_modifier(Modifier::BOLD));
+        Row::new(heading_cells).style(TERMINAL_THEME.secondary_text().add_modifier(Modifier::DIM));
     let border_style = if mode == ConsoleViewMode::ProcessList {
         TERMINAL_THEME.focus_border()
     } else {
         TERMINAL_THEME.inactive_border()
     };
-    let mut table = Table::new(table_rows, widths)
-        .column_spacing(1)
-        .row_highlight_style(Style::default().add_modifier(Modifier::REVERSED))
-        .block(
-            Block::new()
-                .borders(Borders::ALL)
-                .border_style(border_style)
-                .title(format!(" {title} ")),
-        );
+    let mut table = Table::new(table_rows, widths).column_spacing(1).block(
+        Block::new()
+            .borders(Borders::ALL)
+            .border_style(border_style)
+            .title(format!(" {title} ")),
+    );
     if process_table_header_height(pane) == 1 {
         table = table.header(headings);
     }
@@ -557,6 +560,45 @@ fn render_process_table(
             .saturating_sub(process_table_header_height(pane)),
     );
     profile_title_trigger(pane, title)
+}
+
+/// The selected Process has seen its latest change, so the cursor can
+/// share the change indicator's column. Marks stay in their own column.
+fn process_name(
+    row: &ProcessRowView,
+    gutter: usize,
+    width: usize,
+    mode: ConsoleViewMode,
+) -> Cell<'static> {
+    let mut name = Line::default();
+    let selected_style = if mode == ConsoleViewMode::ProcessList {
+        TERMINAL_THEME.focus_border()
+    } else {
+        Style::default()
+    }
+    .add_modifier(Modifier::BOLD);
+    if gutter > 0 {
+        name.push_span(if row.selected {
+            Span::styled("›", selected_style)
+        } else if row.unseen {
+            Span::styled("•", TERMINAL_THEME.lifecycle(super::LifecycleTone::Info))
+        } else {
+            Span::raw(" ")
+        });
+    }
+    if gutter >= 2 {
+        name.push_span(if row.marked { "✓" } else { " " });
+    }
+    if gutter == 3 {
+        name.push_span(" ");
+    }
+    let style = if row.selected {
+        selected_style
+    } else {
+        Style::default()
+    };
+    name.push_span(Span::styled(fit_text(&row.name, width - gutter), style));
+    Cell::from(name)
 }
 
 fn profile_title_trigger(pane: Rect, title: &str) -> Option<Rect> {

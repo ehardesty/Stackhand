@@ -96,6 +96,7 @@ impl ProjectInteraction {
                 p.name
             ),
             width: Some(74),
+            continuation_indent: 18,
             hint: "↑↓ scroll · PgUp/PgDn · ?/Esc close".into(),
             top,
             ..Default::default()

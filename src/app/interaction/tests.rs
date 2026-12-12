@@ -360,6 +360,8 @@ fn profile_mouse_trigger_and_option_selection_are_routed_before_the_process_list
     );
 
     let rows = [crate::tui::ProcessRowView {
+        marked: false,
+        unseen: false,
         name: "api".to_string(),
         status: "Ready".to_string(),
         state: crate::tui::RowState::Ready,

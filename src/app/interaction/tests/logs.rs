@@ -51,7 +51,7 @@ fn combined_logs_keep_unread_marks_and_own_selection_without_targeting_a_process
     ui.update_project(&project);
     let mut rows = crate::app::view_model::process_rows(&project, ui.selected());
     ui.mark_rows(&mut rows);
-    assert!(rows[0].name.contains('✓') && rows[0].name.contains('•'));
+    assert!(rows[0].marked && rows[0].unseen);
     send(&mut ui, &project, KeyCode::Char('L'), first);
     let output = ui.snapshot(&mut cache, &views, &project);
     ui.refresh_logs(output);

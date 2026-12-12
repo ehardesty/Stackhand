@@ -56,9 +56,9 @@ impl Navigation {
         let matches = self.matches(query);
         let mut d = Dialog {
             title: if query.is_empty() {
-                "Find Process".into()
+                "Find Process · type a name".into()
             } else {
-                format!("Find Process · {query}")
+                format!("Find Process · {query}▏")
             },
             width: Some(54),
             hint: "Tab/↑↓ cycle · Enter jump · Esc cancel".into(),
@@ -97,22 +97,9 @@ impl ProjectInteraction {
         self.nav.zoomed
     }
     pub(in crate::app) fn mark_rows(&self, rows: &mut [crate::tui::ProcessRowView]) {
-        let any_unread = self.nav.unseen.iter().any(|v| *v);
         for (i, row) in rows.iter_mut().enumerate() {
-            if !self.reading.marked.is_empty() {
-                row.name.insert_str(
-                    0,
-                    if self.reading.marked.contains(&i) {
-                        "✓ "
-                    } else {
-                        "  "
-                    },
-                );
-            }
-            if any_unread {
-                row.name
-                    .insert_str(0, if self.nav.unseen[i] { "• " } else { "  " });
-            }
+            row.marked = self.reading.marked.contains(&i);
+            row.unseen = self.nav.unseen[i];
         }
     }
     pub(super) fn navigate(&mut self, c: char) -> bool {

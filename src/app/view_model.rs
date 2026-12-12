@@ -33,6 +33,8 @@ pub(super) fn process_rows(snapshot: &ProjectSnapshot, selected: usize) -> Vec<P
         .iter()
         .enumerate()
         .map(|(index, process)| ProcessRowView {
+            marked: false,
+            unseen: false,
             name: process.name.clone(),
             status: row_status(snapshot, process),
             state: row_state(process),
@@ -217,7 +219,7 @@ fn row_status(project: &ProjectSnapshot, p: &ProcessSnapshot) -> String {
                 CompletedSuccessfully => "completion",
             }
         };
-        return format!("Waiting · {} ({reason})", other.name);
+        return format!("Waiting: {} {reason}", other.name);
     }
     timed_status(p, project.now_ms)
 }
