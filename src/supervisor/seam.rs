@@ -220,6 +220,7 @@ pub struct StartIntent {
     /// Keys removed from the inherited parent environment.
     pub env_remove: Vec<String>,
     pub transport: StartTransport,
+    pub(crate) endpoints: std::collections::BTreeSet<std::net::SocketAddr>,
     /// Literal log checks to attach before this Run is spawned. Liveness
     /// entries are placeholders until the first attempt is armed.
     pub(crate) log_matchers: Vec<LogMatcherIntent>,

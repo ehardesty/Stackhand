@@ -1,3 +1,8 @@
+// Systems without atomic SOCK_CLOEXEC must exclude managed spawns during
+// the short socket creation / fcntl window. Spawns still run concurrently.
+#[cfg(not(target_os = "linux"))]
+pub(crate) static SPAWN_GUARD: parking_lot::RwLock<()> = parking_lot::RwLock::new(());
+
 mod input_writer;
 mod ladder;
 mod log_matcher;

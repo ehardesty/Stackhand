@@ -98,6 +98,7 @@ struct ProcessHistory {
     dropped_chunks: u64,
     dropped_bytes: u64,
     latest_run: Option<u64>,
+    busy_port: Option<u16>,
     generation: u64,
 }
 
@@ -206,6 +207,7 @@ impl ProcessOutput {
         let sequence = project.next_sequence;
         project.next_sequence = project.next_sequence.wrapping_add(1);
         project.processes[self.process].latest_run = Some(run_id);
+        project.processes[self.process].busy_port = None;
         project.push(
             self.process,
             RetainedChunk::Marker {
@@ -218,6 +220,29 @@ impl ProcessOutput {
         project.processes[self.process].generation =
             project.processes[self.process].generation.wrapping_add(1);
         project.enforce(self.process);
+    }
+
+    pub(crate) fn warn_busy(&self, id: u64, addr: std::net::SocketAddr) {
+        {
+            let mut project = self.project.lock();
+            let history = &mut project.processes[self.process];
+            if history.latest_run != Some(id) {
+                return;
+            }
+            history.busy_port.get_or_insert(addr.port());
+        }
+        let message = format!(
+            "Stackhand warning: {addr} was busy before Run {id}. Another service may answer checks.\n"
+        );
+        self.append(id, OutputStream::Stderr, message.as_bytes());
+    }
+
+    pub(crate) fn busy_port(&self, run: u64) -> Option<u16> {
+        let project = self.project.lock();
+        let history = &project.processes[self.process];
+        history
+            .busy_port
+            .filter(|_| history.latest_run == Some(run))
     }
 
     pub fn snapshot(&self) -> RetainedOutput {
@@ -445,6 +470,7 @@ impl OutputViews {
                     dropped_chunks: 0,
                     dropped_bytes: 0,
                     latest_run: None,
+                    busy_port: None,
                     generation: 0,
                 })
                 .collect(),

@@ -137,10 +137,14 @@ impl PtyProcess {
         builder.env("COLORTERM", "truecolor");
         builder.env("TERM_PROGRAM", "stackhand");
 
+        #[cfg(not(target_os = "linux"))]
+        let guard = super::SPAWN_GUARD.read();
         let child = pair
             .slave
             .spawn_command(builder)
             .with_context(|| format!("could not start {}", display_program(&command.program)))?;
+        #[cfg(not(target_os = "linux"))]
+        drop(guard);
         let process = Self { child: Some(child) };
         drop(pair.slave);
 

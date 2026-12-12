@@ -431,3 +431,21 @@ Resolve the filename from the invoking directory. Paths inside both files
 remain relative to the base Project directory. The selected file must differ
 from the base. A missing file fails resolution. The selected override replaces
 any personal override, and Process Profiles apply after the merge.
+
+## Launch warnings
+
+On Unix, launching the same canonical base configuration file twice shows a duplicate
+session warning in the Process list title. This advisory check uses an OS
+lock in the user's temporary directory. The empty lock file can remain after exit. Separate temporary directories, an
+unavailable lock or different base files can prevent detection. The warning
+describes launch time and stays visible for that session. Autostart and
+manual starts still work.
+
+Before each Run, Stackhand briefly tries to bind the loopback TCP addresses
+in its TCP and HTTP readiness and liveness checks. It checks both loopback
+families for `localhost`. It does no DNS lookup and sends no traffic. A busy
+address appears in Logs and the first busy port appears in the selected
+Run header. Another service might answer a check. A recently closed socket or
+an intentionally shared service may also trigger a warning. This check cannot
+reserve a port, prove ownership or catch later conflicts. It has no effect
+on check results or restart policy.

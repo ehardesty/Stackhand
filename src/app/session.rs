@@ -22,6 +22,7 @@ pub(super) fn require_interactive_terminal() -> Result<()> {
 }
 
 pub(super) struct ProjectSession {
+    pub(super) duplicate: bool,
     supervisor: Option<SupervisorHandle>,
     deadline: Option<Instant>,
 }
@@ -36,6 +37,7 @@ impl ProjectSession {
         Ok((
             Self {
                 supervisor: Some(supervisor),
+                duplicate: false,
                 deadline: None,
             },
             consoles,

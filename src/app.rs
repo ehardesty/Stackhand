@@ -16,6 +16,7 @@ use self::resize::{ConsoleSizing, PendingResize};
 use self::session::ProjectSession;
 use crate::host::{HostAction, SessionSignal, SessionSignals, SessionStop, write_regular_report};
 
+mod duplicate;
 mod input_scheduler;
 pub(crate) mod interaction;
 mod resize;
@@ -114,6 +115,7 @@ pub fn run_selected_project(
         .resolve()
         .map_err(|error| anyhow!("configuration error: {error}"))?;
     session::require_interactive_terminal()?;
+    let session_lock = duplicate::acquire(&resolution.sources.base).ok();
     let signals = SessionSignals::install()?;
     let stop = SessionStop::default();
     let (mut outer, source) = OuterTerminal::acquire(stop.clone())?;
@@ -134,6 +136,7 @@ pub fn run_selected_project(
         }
         let (mut project, consoles, outputs) =
             ProjectSession::start(resolution.into_project(), colors)?;
+        project.duplicate = session_lock.as_ref().is_some_and(|lock| lock.duplicate);
         if autostart && !stop.requested() {
             project.supervisor().command(Command::StartAutostart);
         }
@@ -290,8 +293,17 @@ fn run_event_loop(
             // The sequence is selection-independent; the frame borrows a copy
             // while the table state is mutably borrowed.
             let process_list = interaction.process_list().to_vec();
-            let list_title = process_list_title(&snapshot);
+            let mut list_title = process_list_title(&snapshot);
+            if project.duplicate {
+                list_title.insert_str(0, "⚠ Duplicate Project session · ");
+            }
             let mut header = selected_header(&snapshot.processes[selected], snapshot.now_ms);
+            if let Some(port) = selected_process
+                .current_run
+                .and_then(|run| output.busy_port(run))
+            {
+                header.insert_str(0, &format!("⚠ Port {port} busy before start · "));
+            }
             if project.is_shutting_down() {
                 header.insert_str(0, "Project shutdown in progress · ");
             }

@@ -32,6 +32,7 @@ mod core;
 mod events;
 mod exec;
 mod liveness;
+mod preflight;
 mod probe;
 mod process_lifecycle;
 mod readiness;

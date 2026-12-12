@@ -1604,6 +1604,7 @@ dependencies = [
  "predicates",
  "ratatui",
  "ratatui-interact",
+ "rustix",
  "serde",
  "serde_yaml",
  "unicode-width",

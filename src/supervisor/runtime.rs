@@ -161,10 +161,18 @@ impl RunSeam for RealRunSeam {
             // Mark the Run before starting its readers. This gives every
             // observed byte, including immediate PTY output, a preceding Run
             // boundary in Logs view.
-            outputs
+            let output = outputs
                 .for_process_id(intent.process_id)
-                .expect("the registry covers every configured Process")
-                .mark_run(intent.run_id.get());
+                .expect("the registry covers every configured Process");
+            let id = intent.run_id.get();
+            output.mark_run(id);
+            for addr in intent
+                .endpoints
+                .iter()
+                .filter(|addr| super::preflight::busy(addr))
+            {
+                output.warn_busy(id, *addr);
+            }
             let (transport, output_rx) = match intent.transport {
                 StartTransport::Pipe => {
                     let (output, receiver) = crate::runtime::output_channel();

@@ -52,6 +52,7 @@ fn intent(program: &str, args: &[&str]) -> StartIntent {
         env_remove: Vec::new(),
         transport: StartTransport::Pipe,
         log_matchers: Vec::new(),
+        endpoints: Default::default(),
     }
 }
 
@@ -690,4 +691,25 @@ fn real_pipe_log_match_is_not_limited_by_retained_history() {
     );
     let (_, finished) = receive_finished(&rx);
     assert!(finished.cleanup_confirmed, "{finished:?}");
+}
+
+#[test]
+fn busy_loopback_warns_without_connecting_or_changing_the_run_outcome() {
+    let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let addr = listener.local_addr().unwrap();
+    let outputs = Arc::new(OutputViews::new(1));
+    let seam = RealRunSeam::new(outputs.clone());
+    let (tx, rx) = crossbeam_channel::unbounded();
+    let mut start = intent("sh", &["-c", "exit 7"]);
+    start.endpoints.insert(addr);
+    let output = outputs.for_process_id(start.process_id).unwrap();
+    seam.start(start, &SeamSender::new(tx));
+    let (_, finished) = receive_finished(&rx);
+    assert_eq!(finished.exit_code, Some(7));
+    assert_eq!(output.busy_port(1), Some(addr.port()));
+    listener.set_nonblocking(true).unwrap();
+    assert_eq!(
+        listener.accept().unwrap_err().kind(),
+        std::io::ErrorKind::WouldBlock
+    );
 }

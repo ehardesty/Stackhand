@@ -199,9 +199,13 @@ impl PipeRun {
             cmd.process_group(0);
         }
 
+        #[cfg(not(target_os = "linux"))]
+        let guard = super::SPAWN_GUARD.read();
         let mut child = cmd
             .spawn()
             .with_context(|| format!("could not start {}", command.program().to_string_lossy()))?;
+        #[cfg(not(target_os = "linux"))]
+        drop(guard);
 
         let stdout = child.stdout.take();
         let stderr = child.stderr.take();
