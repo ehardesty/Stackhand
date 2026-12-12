@@ -13,15 +13,21 @@ pub(crate) struct Dialog {
 
     pub lines: Vec<Line<'static>>,
     pub selected: Option<usize>,
+    /// Center this logical line after fitting text to the viewport.
+    pub reveal: Option<usize>,
     pub top: usize,
     pub hint: String,
 }
 impl Dialog {
     pub fn fit(&mut self, screen: Rect) {
         use unicode_width::UnicodeWidthChar;
+        let mut reveal = None;
         if self.selected.is_none() {
             let width = usize::from(screen.width.min(94).saturating_sub(2)).max(1);
-            for line in std::mem::take(&mut self.lines) {
+            for (index, line) in std::mem::take(&mut self.lines).into_iter().enumerate() {
+                if self.reveal == Some(index) {
+                    reveal = Some(self.lines.len());
+                }
                 if line.width() <= width {
                     self.lines.push(line);
                     continue;
@@ -44,6 +50,9 @@ impl Dialog {
         }
         let rows = usize::from(screen.height.min(36).saturating_sub(2));
         let max = self.lines.len().saturating_sub(rows);
+        if let Some(i) = reveal {
+            self.top = i.saturating_sub(rows / 2);
+        }
         self.top = self.top.min(max);
         if max > 0 && self.selected.is_none() {
             self.title = format!(

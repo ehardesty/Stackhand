@@ -153,6 +153,9 @@ impl ProjectInteraction {
                 } else {
                     "blocked"
                 };
+                if top == usize::MAX && self.links.len() == link {
+                    d.reveal = Some(lines.len());
+                }
                 let marker = if self.links.len() == link { "›" } else { " " };
                 lines.push(
                     format!(
@@ -224,7 +227,7 @@ impl ProjectInteraction {
             return InputResult::Ignored;
         };
         let n = self.links.len().max(1);
-        if matches!(code, KeyCode::Tab | KeyCode::BackTab) {
+        if !self.links.is_empty() && matches!(code, KeyCode::Tab | KeyCode::BackTab) {
             *top = usize::MAX;
         }
         match code {

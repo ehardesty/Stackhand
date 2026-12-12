@@ -99,7 +99,15 @@ impl ProjectInteraction {
             top,
             ..Default::default()
         };
-        if list {
+        if self.combined() {
+            d.lines.push("Combined Logs".bold().into());
+            d.lines
+                .push("  L or Esc      Close to use individual Process actions".into());
+            d.lines
+                .push("  z             Zoom / restore console".into());
+            d.lines
+                .push("  Tab/Ctrl-A    Switch between list and Logs".into());
+        } else if list {
             d.lines.push("Process".bold().into());
             d.lines.push("  j/k or ↓/↑    Select Process".into());
             d.lines
@@ -142,7 +150,7 @@ impl ProjectInteraction {
         }
         d.lines.extend([
             "Output".bold().into(),
-            "  Space / L     Mark Process / open or close Combined Logs".into(),
+            "  Space / L     Mark in list / toggle Combined Logs".into(),
             "  [ / ] / C     Previous / next Run start / latest Run only".into(),
             "  b / ' / \"     Bookmark line / next / previous bookmark".into(),
             "  t / w         Toggle timestamps / soft wrapping".into(),

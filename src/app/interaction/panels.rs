@@ -57,26 +57,7 @@ impl ProjectInteraction {
         } else {
             self.build_dialog(snapshot)?
         };
-        let reveal = matches!(
-            self.panel,
-            Panel::Inspect {
-                top: usize::MAX,
-                ..
-            }
-        );
         d.fit(screen);
-        if reveal {
-            let rows = usize::from(screen.height.min(36).saturating_sub(2));
-            if let Some(i) = d
-                .lines
-                .iter()
-                .position(|line| line.to_string().starts_with("› "))
-            {
-                d.top = i
-                    .saturating_sub(rows / 2)
-                    .min(d.lines.len().saturating_sub(rows));
-            }
-        }
         self.scroll_limit = Some(
             d.lines
                 .len()
@@ -90,10 +71,20 @@ impl ProjectInteraction {
     }
     fn build_dialog(&self, snapshot: &ProjectSnapshot) -> Option<Dialog> {
         let (slot, confirm) = match self.panel {
-            Panel::Export=>return Some(Dialog{title:"Export Logs?".into(),lines:vec![
-                "Save retained lines matching this scope and filter to a private temporary file.".into(),
-                "Logs may contain secrets. The file remains after this session.".into(),
-            ],hint:"y save · n/Esc cancel".into(),..Default::default()}),
+            Panel::Export => {
+                let mut dialog = Dialog {
+                    title: "Export Logs?".into(),
+                    hint: "y save · n/Esc cancel".into(),
+                    ..Default::default()
+                };
+                dialog
+                    .lines
+                    .push("Save this scope and filter to a private temporary file.".into());
+                dialog
+                    .lines
+                    .push("Logs may contain secrets. The file remains after exit.".into());
+                return Some(dialog);
+            }
             Panel::Closed | Panel::Inspect { .. } => return None,
             Panel::Find(ref query, n) => return Some(self.nav.dialog(query, n)),
             Panel::Help(top) => return Some(self.help(&snapshot.processes[self.selected], top)),
