@@ -15,6 +15,7 @@ const SEGMENT_RECORDS: usize = 256;
 pub(super) struct Segment {
     pub(super) records: Vec<RetainedChunk>,
     charged: usize,
+    lines: usize,
     allocation: Arc<AtomicUsize>,
 }
 
@@ -23,13 +24,28 @@ impl Segment {
         let mut value = Self {
             records,
             charged: 0,
+            lines: 0,
             allocation,
         };
         value.recharge();
         value
     }
 
+    /// Keep the accounting incremental on the hot path. Re-scan only on
+    /// allocation of a new segment, copy-on-write or a split.
+    fn insert(&mut self, position: usize, chunk: RetainedChunk) {
+        let old_capacity = self.records.capacity();
+        let text = text_capacity(&chunk);
+        self.lines += line_count(&chunk);
+        self.records.insert(position, chunk);
+        let growth =
+            text + (self.records.capacity() - old_capacity) * std::mem::size_of::<RetainedChunk>();
+        self.charged += growth;
+        self.allocation.fetch_add(growth, Ordering::Relaxed);
+    }
+
     fn recharge(&mut self) {
+        self.lines = self.records.iter().map(line_count).sum();
         let bytes = std::mem::size_of::<Self>()
             + 2 * std::mem::size_of::<usize>()
             + self.records.capacity() * std::mem::size_of::<RetainedChunk>()
@@ -149,8 +165,7 @@ impl RetainedChunks {
         let position = segment
             .records
             .partition_point(|record| sequence(record) < seq);
-        segment.records.insert(position, chunk);
-        segment.recharge();
+        segment.insert(position, chunk);
         if segment.records.len() > SEGMENT_RECORDS
             || (segment.charged > SEGMENT_BYTES && segment.records.len() > 1)
         {
@@ -180,7 +195,7 @@ impl RetainedChunks {
         self.index.truncate(from);
         let mut total = self.index.last().copied().unwrap_or_default();
         for segment in self.segments.iter().skip(from) {
-            total.lines += segment.records.iter().map(line_count).sum::<usize>();
+            total.lines += segment.lines;
             self.index.push(total);
         }
     }
