@@ -47,6 +47,9 @@ impl RowState {
             Failed | Unhealthy => LifecycleTone::Error,
         }
     }
+    pub(crate) fn status_span(self) -> Span<'static> {
+        Span::styled(self.label(), TERMINAL_THEME.lifecycle(self.tone()))
+    }
     pub(crate) fn problem(self) -> bool {
         matches!(
             self,

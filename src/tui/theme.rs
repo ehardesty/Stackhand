@@ -93,7 +93,7 @@ impl Theme {
             LifecycleTone::Warning => self.warning,
             LifecycleTone::Error => self.error,
         };
-        Style::default().fg(color)
+        self.secondary_text().fg(color)
     }
 
     pub(super) fn badge(&self, tone: ModeTone) -> Style {

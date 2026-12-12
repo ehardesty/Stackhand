@@ -320,7 +320,9 @@ These actions use the loaded configuration. Restart Stackhand to reread files.
 
 ### Reading Project health
 
-A • marks a Process whose status changed since selection. The Process list's bottom border summarizes the Project. ▲ and ▼ count
+In the Process list, › points to the selection, • marks a status change
+since selection and ✓ marks a Process for Combined Logs. The bottom border
+summarizes the Project. ▲ and ▼ count
 Failed, Not Ready, Unhealthy and Restarting Processes outside the visible rows. A running Service can become
 **Not Ready** and block new starts while existing dependents keep running.
 **Unhealthy** takes precedence when liveness also fails. Restart delays

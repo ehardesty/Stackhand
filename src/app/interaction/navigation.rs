@@ -3,6 +3,8 @@ use crate::{
     app::view_model::row_state,
     tui::{Dialog, RowState},
 };
+use ratatui::text::Line;
+use unicode_width::UnicodeWidthStr;
 
 #[derive(Default)]
 pub(super) struct Navigation {
@@ -70,8 +72,20 @@ impl Navigation {
             d.selected = Some(cursor % matches.len());
             d.lines
                 .extend(matches.into_iter().enumerate().map(|(n, i)| {
-                    let marker = if Some(n) == d.selected { "›" } else { " " };
-                    format!("{marker} {:<24} {}", self.names[i], self.states[i].label()).into()
+                    let selected = Some(n) == d.selected;
+                    let marker = if selected { "›" } else { " " };
+                    let name = &self.names[i];
+                    let spaces = 25usize.saturating_sub(name.width()).max(1);
+                    let state = self.states[i];
+                    let status = if selected {
+                        state.label().into()
+                    } else {
+                        state.status_span()
+                    };
+                    Line::from(vec![
+                        format!("{marker} {name}{:spaces$}", "").into(),
+                        status,
+                    ])
                 }));
         }
         d
