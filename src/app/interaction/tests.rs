@@ -95,7 +95,18 @@ fn selection_and_lifecycle_commands_cross_one_state_seam() {
         &second,
         Rect::new(0, 0, 80, 20),
     );
+    // A fast rerun followed by a selection move must never restart the
+    // newly selected Service instead.
+    interaction.route_input(
+        key(KeyCode::Char('k')),
+        1,
+        &SelectedPane::Logs(&second),
+        &snapshot.processes[1],
+        &second,
+        Rect::new(0, 0, 80, 20),
+    );
     let update = interaction.update_project(&snapshot);
+    assert_eq!(interaction.selected(), 0);
     assert_eq!(update.commands, vec![Command::Rerun("setup".to_string())]);
 }
 

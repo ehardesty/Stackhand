@@ -165,22 +165,7 @@ impl ProjectInteraction {
             && process.terminal_mode == crate::model::TerminalMode::Pty
             && process.current_run.is_some();
         self.input_enabled = process.input_focused;
-        let mut commands = std::mem::take(&mut self.project_commands);
-        commands.extend(
-            self.console
-                .take_lifecycle_commands()
-                .into_iter()
-                .map(|request| match request {
-                    LifecycleCommand::Start => Command::Start(process.name.clone()),
-                    LifecycleCommand::Stop => Command::Stop(process.name.clone()),
-                    LifecycleCommand::Restart
-                        if process.kind == crate::model::ProcessKind::OneShot =>
-                    {
-                        Command::Rerun(process.name.clone())
-                    }
-                    LifecycleCommand::Restart => Command::Restart(process.name.clone()),
-                }),
-        );
+        let commands = std::mem::take(&mut self.project_commands);
         ProjectUpdate { changed, commands }
     }
 
@@ -605,6 +590,21 @@ impl ProjectInteraction {
                 pane_rows.max(1),
             ),
         };
+        // Bind each request to the Process that owned the key. A later key
+        // in this same batch may change the selection before update_project.
+        self.project_commands
+            .extend(self.console.take_lifecycle_commands().into_iter().map(
+                |request| match request {
+                    LifecycleCommand::Start => Command::Start(process.name.clone()),
+                    LifecycleCommand::Stop => Command::Stop(process.name.clone()),
+                    LifecycleCommand::Restart
+                        if process.kind == crate::model::ProcessKind::OneShot =>
+                    {
+                        Command::Rerun(process.name.clone())
+                    }
+                    LifecycleCommand::Restart => Command::Restart(process.name.clone()),
+                },
+            ));
         if changed {
             InputResult::Changed
         } else {
