@@ -70,6 +70,13 @@ impl RetainedOutput {
         let (chunk, line) = self
             .chunks
             .at_line(position - usize::from(self.truncated))?;
+        self.format_record(chunk, line)
+    }
+    pub(super) fn format_record(
+        &self,
+        chunk: &RetainedChunk,
+        line: usize,
+    ) -> Option<crate::tui::PipeLine> {
         let mut row = formatted_line(chunk, line)?;
         if self.chunks.hide_time {
             row.text.drain(..13);

@@ -193,6 +193,14 @@ struct ShownSegment {
 }
 
 impl FilteredLines {
+    pub(super) fn offsets(&self, start: usize) -> Option<&[u32]> {
+        let i = self
+            .segments
+            .binary_search_by_key(&start, |s| s.start)
+            .ok()?;
+        Some(&self.segments[i].lines)
+    }
+
     /// Output lines that pass the filter. Run markers are not counted.
     pub(crate) fn matched(&self) -> usize {
         self.matched

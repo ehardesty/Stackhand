@@ -252,6 +252,9 @@ impl FromIterator<RetainedChunk> for RetainedChunks {
 
 impl RetainedChunks {
     pub(super) fn retain_run(&mut self, latest: Option<u64>) {
+        if self.first().is_none_or(|c| Some(c.run()) == latest) {
+            return;
+        }
         self.segments.retain_mut(|seg| {
             if seg.records.iter().all(|c| Some(c.run()) == latest) {
                 return true;

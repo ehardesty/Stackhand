@@ -10,6 +10,8 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 mod filter;
+mod wrap;
+pub(crate) use wrap::Wrap;
 mod scope;
 mod search;
 pub(crate) use scope::ScopeCache;
@@ -42,6 +44,9 @@ const LONG_LINE_MARKER: &str = " … [line continued at 16 KiB]";
 /// display rows, including the history-limit notice at row 0 when older
 /// output expired, and sources are retained `(sequence, line)` identities.
 pub(crate) trait LogLines {
+    fn same_line(&self, _a: (u64, usize), _b: (u64, usize)) -> bool {
+        false
+    }
     fn total_lines(&self) -> usize;
     /// Older output expired, so row 0 is the history-limit notice.
     fn truncated(&self) -> bool;

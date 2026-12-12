@@ -294,7 +294,8 @@ impl PipeScroll {
             let end_row = output.display_position(Some(end.source))?.0;
             output.display_window_from(Some(start.source), end_row.saturating_sub(start_row) + 1)?
         };
-        let mut selected = Vec::new();
+        let mut selected = String::new();
+        let mut previous = None;
         for line in lines {
             let source = line.source?;
             if source > end.source {
@@ -310,10 +311,16 @@ impl PipeScroll {
             } else {
                 line.text.len()
             };
-            selected
-                .push(line.text[from.min(line.text.len())..to.min(line.text.len())].to_string());
+            if previous.is_some_and(|p| !output.same_line(p, source)) {
+                selected.push('\n');
+            }
+            previous = Some(source);
+            selected.push_str(
+                line.text
+                    .get(from.min(line.text.len())..to.min(line.text.len()))?,
+            );
             if source == end.source {
-                return Some(selected.join("\n"));
+                return Some(selected);
             }
         }
         None

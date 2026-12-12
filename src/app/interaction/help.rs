@@ -145,7 +145,7 @@ impl ProjectInteraction {
             "  Space / L     Mark Process / open or close Combined Logs".into(),
             "  [ / ] / C     Previous / next Run start / latest Run only".into(),
             "  b / ' / \"     Bookmark line / next / previous bookmark".into(),
-            "  t             Toggle timestamps".into(),
+            "  t / w         Toggle timestamps / soft wrapping".into(),
             "  o             Export retained Logs with the current filter".into(),
             "  PgUp/PgDn     Scroll a page".into(),
             "  f             Follow live output".into(),

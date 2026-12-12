@@ -110,6 +110,19 @@ impl ProcessOutput {
     }
 }
 
+impl OutputViews {
+    pub(crate) fn retains(&self, source: (u64, usize)) -> bool {
+        let project = self.handles[0].project.lock();
+        project.processes.iter().any(|p| {
+            p.chunks.position(source).is_some()
+                || p.pending
+                    .iter()
+                    .flatten()
+                    .any(|line| line.sequence == source.0)
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -138,18 +151,5 @@ mod tests {
         assert_eq!(&rows[1].text[rows[1].content_offset + m.start..], "joined");
         let all = cache.snapshot(&outputs, &members, false, true, false);
         assert_eq!(all.search("old").matches.len(), 1);
-    }
-}
-
-impl OutputViews {
-    pub(crate) fn retains(&self, source: (u64, usize)) -> bool {
-        let project = self.handles[0].project.lock();
-        project.processes.iter().any(|p| {
-            p.chunks.position(source).is_some()
-                || p.pending
-                    .iter()
-                    .flatten()
-                    .any(|line| line.sequence == source.0)
-        })
     }
 }

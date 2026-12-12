@@ -272,7 +272,7 @@ their configured limits.
 | `C` | Toggle the latest Run only, independently for each member. |
 | `b` | Toggle a bookmark at the active match, jump target or first visible line. |
 | `'` / `"` | Go to the next or previous visible bookmark. |
-| `t` | Toggle timestamps. |
+| `t` / `w` | Toggle timestamps or soft wrapping. Copy and export preserve logical lines. |
 | `o` | Confirm with `y` to save all retained lines in this scope and filter. |
 
 Up to 256 bookmarks follow their source lines across views and expire with

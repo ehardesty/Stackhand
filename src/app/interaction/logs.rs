@@ -12,12 +12,22 @@ pub(super) struct Reading {
     saved: Option<(usize, ProcessLogs)>,
     pub(super) current: bool,
     hide_time: bool,
+    wrap: bool,
     pub bookmarks: BTreeSet<Source>,
     jump: Option<Source>,
     pub revision: u64,
 }
 
 impl ProjectInteraction {
+    pub(in crate::app) fn log_width(&mut self, width: u16, output: &RetainedOutput) {
+        let width = if self.reading.wrap {
+            usize::from(width.saturating_sub(1).max(1))
+        } else {
+            0
+        };
+        self.logs[self.selected].set_width(width, output);
+    }
+
     pub(in crate::app) fn log_revision(&self) -> u64 {
         self.reading.revision
     }
@@ -95,10 +105,9 @@ impl ProjectInteraction {
             return false;
         }
         let list = self.console.view().mode == ConsoleViewMode::ProcessList;
-        if !list
-            && !(matches!(pane, SelectedPane::Logs(_))
-                && self.console.view().mode == ConsoleViewMode::Console)
-        {
+        let console_logs = matches!(pane, SelectedPane::Logs(_))
+            && self.console.view().mode == ConsoleViewMode::Console;
+        if !list && !console_logs {
             return false;
         }
         if self.combined() && matches!(key.code, KeyCode::Char('L' | 'l') | KeyCode::Esc) {
@@ -150,6 +159,10 @@ impl ProjectInteraction {
                 self.reading.revision += 1;
                 self.reading.jump = None;
                 logs.reset_page();
+            }
+            'w' => {
+                self.reading.wrap = !self.reading.wrap;
+                self.reading.revision += 1;
             }
             't' => {
                 self.reading.hide_time = !self.reading.hide_time;

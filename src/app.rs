@@ -275,7 +275,7 @@ fn run_event_loop(
             // frame that will be drawn.
             // Prepare Logs for the same screen size this frame paints.
             let screen = outer.screen();
-            let pane_rows = screen.as_ref().map_or(console_area.height, |screen| {
+            let pane_rect = screen.as_ref().map_or(console_area, |screen| {
                 pane_inner(
                     crate::tui::layout_for(
                         *screen,
@@ -284,9 +284,9 @@ fn run_event_loop(
                     )
                     .1,
                 )
-                .height
             });
-            let frame = interaction.frame(&pane, retained, pane_rows.max(1) as usize);
+            interaction.log_width(pane_rect.width, retained);
+            let frame = interaction.frame(&pane, retained, pane_rect.height.max(1) as usize);
             let mut rows = process_rows(&snapshot, selected);
             interaction.mark_rows(&mut rows);
             // The sequence is selection-independent; the frame borrows a copy
