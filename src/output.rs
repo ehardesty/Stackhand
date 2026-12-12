@@ -76,6 +76,7 @@ pub enum MarkerKind {
     Start,
     Hook,
     End,
+    FailedEnd,
 }
 
 /// One retained Logs unit. Data retains its Run, observation order, observation
@@ -219,8 +220,13 @@ impl ProcessOutput {
         );
     }
 
-    pub(crate) fn end_marker(&self, run_id: u64, label: String) {
-        self.mark_section(run_id, observation_millis(), Some((MarkerKind::End, label)));
+    pub(crate) fn end_marker(&self, run_id: u64, failed: bool, label: String) {
+        let kind = if failed {
+            MarkerKind::FailedEnd
+        } else {
+            MarkerKind::End
+        };
+        self.mark_section(run_id, observation_millis(), Some((kind, label)));
     }
 
     fn mark_section(

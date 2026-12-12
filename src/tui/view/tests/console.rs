@@ -8,6 +8,7 @@ fn logs_current_match_is_visibly_distinct() {
     let lines = [PipeLine {
         bookmarked: false,
         label: None,
+        error: None,
         text: "00:00:00.000 out: before needle after".to_string(),
         marker: false,
         source: Some((1, 0)),
@@ -200,6 +201,7 @@ fn logs_scrollbar_uses_a_reserved_right_column() {
         .map(|index| PipeLine {
             bookmarked: false,
             label: None,
+            error: None,
             text: format!("line-{index:04}"),
             marker: false,
             source: Some((index, 0)),
@@ -237,6 +239,7 @@ fn logs_mouse_selection_is_rendered_as_selected_text() {
     let line = PipeLine {
         bookmarked: false,
         label: None,
+        error: None,
         text: "select me".to_string(),
         marker: false,
         source: Some((1, 0)),
@@ -620,5 +623,41 @@ fn footer_makes_input_rejections_visible() {
         let text = footer_text(state, false);
         assert!(text.contains("WARNING:"), "{text}");
         assert!(text.contains(needle), "{text}");
+    }
+}
+
+#[test]
+fn wrapped_combined_logs_accent_only_stderr_tags_and_failed_run_markers() {
+    use crate::output::{FilteredOutput, LogLines, OutputViews, ScopeCache, Wrap};
+    use crate::runtime::OutputStream;
+    use ratatui::style::Color;
+
+    let outputs = OutputViews::new(2);
+    let api = outputs.for_process(0).unwrap();
+    api.mark_run(1);
+    api.append(1, OutputStream::Stdout, b"err: looks like stderr\n");
+    api.append(1, OutputStream::Stderr, b"plain message\n");
+    api.end_marker(1, true, "── Run 1 failed ──".into());
+
+    let mut cache = ScopeCache::default();
+    for hidden in [false, true] {
+        let output = cache.snapshot(&outputs, &[(0, "猫"), (1, "worker")], false, true, hidden);
+        let base = FilteredOutput {
+            output,
+            filtered: None,
+        };
+        let mut wrap = Wrap::default();
+        wrap.resize(11);
+        wrap.update(base);
+        let lines = wrap.shown(base).display_lines(100);
+        let mut accented = String::new();
+        for line in &lines {
+            for span in styled_pipe_line(line).spans {
+                if span.style.fg == Some(Color::Red) {
+                    accented.push_str(&span.content);
+                }
+            }
+        }
+        assert_eq!(accented, "err:── Run 1 failed ──");
     }
 }

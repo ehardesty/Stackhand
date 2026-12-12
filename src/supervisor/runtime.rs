@@ -115,6 +115,7 @@ impl RunSeam for RealRunSeam {
         if let Some(output) = self.outputs.for_process_id(process) {
             output.end_marker(
                 run.run_id,
+                matches!(run.exit, Failed { .. }),
                 format!(
                     "── Run {} {result}{code} · {duration}{retry} ──",
                     run.run_id

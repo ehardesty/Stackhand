@@ -293,6 +293,11 @@ impl LogLines for Rows<'_> {
                         text: l.text[from..to].to_owned(),
                         content_offset: l.content_offset.saturating_sub(from).min(to - from),
                         marker: l.marker,
+                        error: l.error.as_ref().and_then(|range| {
+                            let start = range.start.max(from);
+                            let end = range.end.min(to);
+                            (start < end).then(|| start - from..end - from)
+                        }),
                         selection: None,
                         highlight: None,
                         bookmarked: false,

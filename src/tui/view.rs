@@ -171,6 +171,8 @@ pub struct PipeLine {
     pub bookmarked: bool,
     /// Width in bytes and palette index of a Combined Logs source label.
     pub(crate) label: Option<(usize, usize)>,
+    /// Byte range of the stderr tag or failed Run marker, excluding the time.
+    pub(crate) error: Option<std::ops::Range<usize>>,
     pub text: String,
     pub marker: bool,
     /// Retained Logs source location: observation sequence and line index.
@@ -252,6 +254,9 @@ fn styled_pipe_line(line: &PipeLine) -> ratatui::text::Line<'_> {
     if let Some((end, _)) = line.label {
         breaks.push(end);
     }
+    if let Some(error) = &line.error {
+        breaks.extend([error.start, error.end]);
+    }
     for (start, end) in [line.highlight, line.selection].into_iter().flatten() {
         breaks.push(start.min(line.text.len()));
         breaks.push(end.min(line.text.len()));
@@ -266,9 +271,11 @@ fn styled_pipe_line(line: &PipeLine) -> ratatui::text::Line<'_> {
             let end = range[1];
             let mut style = if let Some((_, index)) = line.label.filter(|(end, _)| start < *end) {
                 TERMINAL_THEME.log_source(index)
-            } else if line.marker {
-                TERMINAL_THEME.secondary_text()
-            } else if start < line.content_offset {
+            } else if line.error.as_ref().is_some_and(|r| r.contains(&start)) {
+                TERMINAL_THEME
+                    .lifecycle(super::LifecycleTone::Error)
+                    .add_modifier(Modifier::BOLD)
+            } else if line.marker || start < line.content_offset {
                 TERMINAL_THEME.secondary_text().add_modifier(Modifier::DIM)
             } else {
                 Style::default()

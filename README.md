@@ -265,7 +265,9 @@ Lines are ordered by when Stackhand first observed them. Search and filter
 match the output text and ignore Process names, stream labels and timestamps.
 Combined Logs show the newest 16,384 records that fit in 4 MiB, with a
 history notice when older records are omitted. Individual histories retain
-their configured limits.
+their configured limits. Combined Logs align source labels up to 12 columns
+wide and keep longer names intact. The red `err:` tag identifies stderr.
+A red Run marker means the Run failed.
 
 | Logs key | Action |
 | --- | --- |

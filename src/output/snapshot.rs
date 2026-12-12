@@ -85,17 +85,30 @@ impl RetainedOutput {
             row.text.drain(..13);
             row.content_offset = row.content_offset.saturating_sub(13);
         }
-        if let Some((index, name)) = self
+        if let Some((index, prefix)) = self
             .chunks
             .labels
             .as_ref()
             .and_then(|m| m.get(sequence(chunk)))
         {
-            let prefix = format!("[{name}] ");
             row.label = Some((prefix.len(), index));
-            row.text.insert_str(0, &prefix);
+            row.text.insert_str(0, prefix);
             row.content_offset += prefix.len();
         }
+        // Prefix widths are final here, including the optional timestamp
+        // and the Combined Logs label. Never infer a failure from message text.
+        row.error = match chunk {
+            RetainedChunk::Marker {
+                kind: super::MarkerKind::FailedEnd,
+                label,
+                ..
+            } => Some(row.text.len() - label.len()..row.text.len()),
+            RetainedChunk::Data {
+                stream: OutputStream::Stderr,
+                ..
+            } => Some(row.content_offset - "err: ".len()..row.content_offset - 1),
+            _ => None,
+        };
         Some(row)
     }
 
@@ -161,6 +174,7 @@ fn history_limit_line() -> crate::tui::PipeLine {
     crate::tui::PipeLine {
         bookmarked: false,
         label: None,
+        error: None,
         text: "[history limit: older Logs output removed]".to_string(),
         marker: true,
         source: None,
@@ -181,6 +195,7 @@ fn formatted_line(chunk: &RetainedChunk, line: usize) -> Option<crate::tui::Pipe
         } => (line == 0).then(|| PipeLine {
             bookmarked: false,
             label: None,
+            error: None,
             text: format!("{} {label}", timestamp(*observed_at_ms)),
             marker: true,
             source: Some((*sequence, 0)),
@@ -206,6 +221,7 @@ fn formatted_line(chunk: &RetainedChunk, line: usize) -> Option<crate::tui::Pipe
             Some(PipeLine {
                 bookmarked: false,
                 label: None,
+                error: None,
                 text: format!("{prefix}{value}"),
                 marker: false,
                 source: Some((*sequence, line)),
