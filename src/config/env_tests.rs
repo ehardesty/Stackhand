@@ -30,6 +30,7 @@ fn environment_files(
             .collect::<Vec<_>>(),
         "Project",
     )
+    .map(|files| files.values)
 }
 
 #[test]

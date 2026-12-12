@@ -8,14 +8,21 @@ use super::ConfigError;
 use super::file::{EnvFileEntry, ProcessFile};
 use super::paths::resolve;
 
+#[derive(Default)]
+pub(super) struct LoadedFiles {
+    pub values: BTreeMap<String, String>,
+    pub origins: BTreeMap<String, String>,
+    pub files: Vec<String>,
+}
+
 /// Load ordered literal environment files for one configuration owner.
 /// Later entries replace earlier entries, including entries in the same file.
 pub(super) fn load_files(
     base_dir: &Path,
     files: &[EnvFileEntry],
     owner: &str,
-) -> Result<BTreeMap<String, String>, ConfigError> {
-    let mut values = BTreeMap::new();
+) -> Result<LoadedFiles, ConfigError> {
+    let mut loaded = LoadedFiles::default();
     for entry in files {
         let (configured, optional) = match entry {
             EnvFileEntry::Required(path) => (path, false),
@@ -24,7 +31,12 @@ pub(super) fn load_files(
         let path = resolve(base_dir, Path::new(configured));
         let bytes = match fs::read(&path) {
             Ok(bytes) => bytes,
-            Err(error) if optional && error.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(error) if optional && error.kind() == std::io::ErrorKind::NotFound => {
+                loaded
+                    .files
+                    .push(format!("{} (optional, missing)", path.display()));
+                continue;
+            }
             Err(error) => {
                 return Err(ConfigError {
                     message: format!(
@@ -34,6 +46,7 @@ pub(super) fn load_files(
                 });
             }
         };
+        loaded.files.push(format!("{} (loaded)", path.display()));
         let text = String::from_utf8(bytes).map_err(|error| ConfigError {
             message: format!(
                 "invalid UTF-8 in {owner} environment file '{configured}' (resolved to '{}') at byte {}",
@@ -49,11 +62,15 @@ pub(super) fn load_files(
                     line_index + 1
                 ),
             })? {
-                values.insert(key, value);
+                loaded.origins.insert(
+                    key.clone(),
+                    format!("{}:{}", path.display(), line_index + 1),
+                );
+                loaded.values.insert(key, value);
             }
         }
     }
-    Ok(values)
+    Ok(loaded)
 }
 
 /// The resolved changes to one child environment. Values not listed in
@@ -62,6 +79,13 @@ pub(super) fn load_files(
 pub(super) struct ResolvedEnvironment {
     pub(super) values: Vec<(String, String)>,
     pub(super) removals: Vec<String>,
+    pub(super) sources: FileSources,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(super) struct FileSources {
+    pub origins: BTreeMap<String, String>,
+    pub files: Vec<String>,
 }
 
 /// Assemble one Process environment from Project files, Process files, and
@@ -81,7 +105,7 @@ pub(super) fn build_process_environment(
         &owner,
     )?;
     let mut environment = project_environment.clone();
-    environment.extend(process_environment);
+    environment.extend(process_environment.values);
     let mut removals = BTreeSet::new();
     if let Some(entries) = process.environment.as_ref() {
         for (key, value) in entries {
@@ -100,6 +124,10 @@ pub(super) fn build_process_environment(
     Ok(ResolvedEnvironment {
         values: environment.into_iter().collect(),
         removals: removals.into_iter().collect(),
+        sources: FileSources {
+            origins: process_environment.origins,
+            files: process_environment.files,
+        },
     })
 }
 

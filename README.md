@@ -200,6 +200,9 @@ View the effective configuration with environment values redacted:
 stackhand config show path/to/stackhand.yaml
 ```
 
+Trace the sources of a Process configuration, including skipped optional
+files and the origin of each environment key, with `stackhand config explain api`.
+
 ## Keyboard controls
 
 Focus changes which keys Stackhand receives. Stackhand starts with the Process

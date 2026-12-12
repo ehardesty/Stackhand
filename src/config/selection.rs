@@ -76,7 +76,7 @@ impl ProjectResolution {
 
 /// Resolve and validate one Project before any Process starts.
 pub fn resolve(request: ResolutionRequest) -> Result<ProjectResolution, ConfigError> {
-    resolve_selected(request, None)
+    resolve_selected(request, None, None)
 }
 
 #[derive(Debug, Default)]
@@ -91,7 +91,32 @@ impl ProjectSelection {
         resolve_selected(
             resolution_request(self.path.as_deref(), self.profile.as_deref()),
             self.override_path.as_deref(),
+            None,
         )
+    }
+
+    pub fn explain(&self, name: &str) -> Result<(ResolutionSources, String), ConfigError> {
+        let mut trace = explain::Trace::new(name);
+        let resolution = resolve_selected(
+            resolution_request(self.path.as_deref(), self.profile.as_deref()),
+            self.override_path.as_deref(),
+            Some(&mut trace),
+        )?;
+        let mut report = trace.finish()?;
+        if (self.path.is_some() || self.override_path.is_some())
+            && let Some(personal) = discover_local_override(&resolution.sources.base)
+            && personal.canonicalize().ok()
+                != resolution
+                    .sources
+                    .local
+                    .as_ref()
+                    .and_then(|path| path.canonicalize().ok())
+        {
+            report.push_str(
+                "  Personal stackhand.local.yaml exists and was skipped by explicit selection.\n",
+            );
+        }
+        Ok((resolution.sources, report))
     }
 
     pub fn validate(&self) -> Result<ResolutionSources, ConfigError> {
@@ -106,6 +131,7 @@ impl ProjectSelection {
 fn resolve_selected(
     request: ResolutionRequest,
     selected: Option<&Path>,
+    trace: Option<&mut explain::Trace>,
 ) -> Result<ProjectResolution, ConfigError> {
     let (base, profile, discover) = match request {
         ResolutionRequest::Explicit { path, profile } => (
@@ -145,6 +171,7 @@ fn resolve_selected(
         profile.as_deref(),
         local.as_deref(),
         selected.is_some(),
+        trace,
     )?;
     Ok(ProjectResolution {
         project,

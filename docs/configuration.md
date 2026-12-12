@@ -66,6 +66,19 @@ is skipped, including a dangling symlink. A directory at that path, malformed
 assignment or invalid UTF-8 still fails validation. Restart Stackhand to pick
 up a file created after launch. Keep required isolation settings in required files.
 
+## Explain one Process
+
+Run `stackhand config explain api [PATH] [--profile NAME] [--override FILE]`
+with the same file and profile selection as launch. It validates the whole Project without
+starting anything. The report names the selected Process Profile, the base
+and override files, and where configured fields came from. A Process Profile
+can itself be defined in either file. Lists have one source.
+
+Environment keys show the winning file and line, inline layer or removal.
+The report includes loaded and skipped files and the sources of all Project
+variables, including unused declarations. It omits values and command text.
+It cannot describe inherited launcher values.
+
 ## Project variables
 
 Declare public values once. An override merges declaration fields.

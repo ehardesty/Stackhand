@@ -412,3 +412,58 @@ processes:
     assert!(String::from_utf8_lossy(&invalid.stderr).contains("Project Profile 'work'"));
     fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn explain_reports_actual_winners_even_when_values_match_without_echoing_secrets() {
+    let root = unique_directory("explain");
+    fs::write(
+        root.join("stackhand.yaml"),
+        r#"
+version: 1
+variables: {port: {from_env: PORT, default: 5000}}
+env_files: [project.env, {path: absent, optional: true}]
+processes:
+  api:
+    profile: work
+    command: [echo, 'hidden-argument']
+    env_files: [process.env]
+    environment: {TOKEN: hidden-token}
+    profiles:
+      work:
+        environment: {UNSET: null}
+"#,
+    )
+    .unwrap();
+    fs::write(
+        root.join("stackhand.local.yaml"),
+        "processes:\n  api:\n    environment: {TOKEN: hidden-token}",
+    )
+    .unwrap();
+    fs::write(
+        root.join("project.env"),
+        "PORT=49123\nUNSET=hidden-value\nSAME=hidden-value\n",
+    )
+    .unwrap();
+    fs::write(root.join("process.env"), "# comment\nSAME=hidden-value\n").unwrap();
+    let output = Command::cargo_bin("stackhand")
+        .unwrap()
+        .current_dir(&root)
+        .args(["config", "explain", "api"])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let text = String::from_utf8(output.stdout).unwrap();
+    for expected in [
+        "Process Profile work",
+        "environment.TOKEN <- override",
+        "environment.UNSET <- Process Profile base (removed)",
+        "absent (optional, missing)",
+        "vars.port <- PORT in ",
+        "project.env:1",
+        "process.env:2",
+    ] {
+        assert!(text.contains(expected), "{expected} missing from {text}");
+    }
+    assert!(!text.contains("hidden-") && !text.contains("49123"));
+    fs::remove_dir_all(root).unwrap();
+}

@@ -39,6 +39,14 @@ fn run_noninteractive(mode: Mode) -> Result<()> {
             print_sources(&sources);
             Ok(())
         }
+        Mode::Explain(selection, name) => {
+            let (sources, report) = selection
+                .explain(&name)
+                .map_err(|error| anyhow!("configuration error: {error}"))?;
+            print_sources(&sources);
+            print!("{report}");
+            Ok(())
+        }
         Mode::ConfigShow(selection) => {
             let view = selection
                 .show()
@@ -72,6 +80,7 @@ enum Mode {
     },
     ConfigValidate(ProjectSelection),
     ConfigShow(ProjectSelection),
+    Explain(ProjectSelection, String),
     FixtureProject {
         path: Option<PathBuf>,
         profile: Option<String>,
@@ -99,6 +108,15 @@ fn parse_mode(mut args: impl Iterator<Item = OsString>) -> Result<Mode> {
         if command == "validate" {
             let (selection, _) = parse_options(args.collect(), "config validate")?;
             return Ok(Mode::ConfigValidate(selection));
+        }
+        if command == "explain" {
+            let name = args
+                .next()
+                .and_then(|s| s.into_string().ok())
+                .filter(|name| !name.is_empty() && !name.starts_with("--"))
+                .context("config explain requires a Process name")?;
+            let (selection, _) = parse_options(args.collect(), "config explain")?;
+            return Ok(Mode::Explain(selection, name));
         }
         if command == "show" {
             let (selection, _) = parse_options(args.collect(), "config show")?;

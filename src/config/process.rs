@@ -173,9 +173,14 @@ fn build_terminal_settings(
     Ok((terminal_mode, input_policy))
 }
 
+pub(super) struct BuiltProcess {
+    pub spec: ProcessSpec,
+    pub sources: env::FileSources,
+}
+
 pub(super) struct ProfiledProcess {
-    pub(super) base: ProcessSpec,
-    pub(super) profiles: BTreeMap<String, ProcessSpec>,
+    pub(super) base: BuiltProcess,
+    pub(super) profiles: BTreeMap<String, BuiltProcess>,
     pub(super) profile_override: Option<String>,
 }
 
@@ -306,7 +311,7 @@ fn build_spec(
     name: String,
     base_dir: &Path,
     project_environment: &BTreeMap<String, String>,
-) -> Result<ProcessSpec, ConfigError> {
+) -> Result<BuiltProcess, ConfigError> {
     let fail = |message: String| Err(ConfigError { message });
     let kind = match process.kind.as_deref() {
         None | Some("service") => ProcessKind::Service,
@@ -361,22 +366,25 @@ fn build_spec(
     };
     let restart = build_restart(&name, process.restart.as_ref())?;
     let environment = build_process_environment(process, &name, base_dir, project_environment)?;
-    Ok(ProcessSpec {
-        name,
-        kind,
-        enabled: Enabled::flag(process.enabled.unwrap_or(true)),
-        autostart: Autostart::flag(process.autostart.unwrap_or(true)),
-        success_exit_codes,
-        restart,
-        command: command_form,
-        working_dir,
-        env: environment.values,
-        env_remove: environment.removals,
-        terminal_mode,
-        input_policy,
-        dependencies,
-        readiness,
-        liveness,
+    Ok(BuiltProcess {
+        sources: environment.sources,
+        spec: ProcessSpec {
+            name,
+            kind,
+            enabled: Enabled::flag(process.enabled.unwrap_or(true)),
+            autostart: Autostart::flag(process.autostart.unwrap_or(true)),
+            success_exit_codes,
+            restart,
+            command: command_form,
+            working_dir,
+            env: environment.values,
+            env_remove: environment.removals,
+            terminal_mode,
+            input_policy,
+            dependencies,
+            readiness,
+            liveness,
+        },
     })
 }
 

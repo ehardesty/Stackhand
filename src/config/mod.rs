@@ -6,6 +6,7 @@
 
 mod diagnostics;
 mod env;
+mod explain;
 mod file;
 mod paths;
 mod profile;
@@ -53,7 +54,7 @@ mod selection;
 pub use selection::*;
 #[cfg(test)]
 fn load_file(path: &Path, profile: Option<&str>) -> Result<EffectiveProject, ConfigError> {
-    load_file_with_local(path, profile, None, false)
+    load_file_with_local(path, profile, None, false, None)
 }
 
 fn load_file_with_local(
@@ -61,6 +62,7 @@ fn load_file_with_local(
     profile: Option<&str>,
     local_path: Option<&Path>,
     explicit_override: bool,
+    mut trace: Option<&mut explain::Trace>,
 ) -> Result<EffectiveProject, ConfigError> {
     let base_dir = path.parent().unwrap_or(Path::new("."));
     let base_source = format!("base Project '{}'", path.display());
@@ -84,6 +86,7 @@ fn load_file_with_local(
     }
     validate_shapes(&document, &base_source)?;
     let mut last_layer = base_source.clone();
+    let mut overlay = Value::Null;
     let effective_text = if let Some(local_path) = local_path {
         let kind = if explicit_override {
             "explicit override"
@@ -108,6 +111,7 @@ fn load_file_with_local(
         }
         apply_local_override(&mut document, &local_document)
             .map_err(|error| diagnostics::with_source(error, &local_source))?;
+        overlay = local_document;
         last_layer = local_source;
         validate_shapes(&document, &last_layer)?;
         serde_yaml::to_string(&document).map_err(|error| {
@@ -214,11 +218,12 @@ fn load_file_with_local(
         })
         .collect::<Vec<_>>();
     let base_env_files = file.env_files.unwrap_or_default();
-    let resolve_profile = |selection: Option<&str>,
-                           project_environment: &BTreeMap<String, String>|
+    let mut resolve_profile = |selection: Option<&str>,
+                               files: &env::LoadedFiles|
      -> Result<(Vec<ProcessSpec>, Vec<Option<String>>), ConfigError> {
         let mut processes = Vec::with_capacity(process_documents.len());
         let mut labels = Vec::with_capacity(process_documents.len());
+        let project_environment = &files.values;
         let variables = variables::resolve(&file.variables, project_environment)?;
         for (name, original) in &process_documents {
             let mut raw = original.clone();
@@ -235,12 +240,23 @@ fn load_file_with_local(
                 Some(name) => Some(name),
                 None => selection.filter(|name| profiled.profiles.contains_key(*name)),
             };
-            processes.push(
-                label
-                    .and_then(|name| profiled.profiles.get(name))
-                    .unwrap_or(&profiled.base)
-                    .clone(),
-            );
+            let selected = label
+                .and_then(|name| profiled.profiles.get(name))
+                .unwrap_or(&profiled.base);
+            if selection == profile
+                && let Some(trace) = trace.as_deref_mut()
+                && trace.name == *name
+            {
+                trace.describe(
+                    &document,
+                    &overlay,
+                    label,
+                    selection,
+                    files,
+                    &selected.sources,
+                );
+            }
+            processes.push(selected.spec.clone());
             let project_environment_changes = selection.is_some_and(|name| {
                 project_profiles
                     .get(name)
