@@ -159,7 +159,7 @@ impl ProjectInteraction {
                         "{marker} {} · {} · {state} ({})",
                         s.processes[i].name,
                         dep.condition.label(),
-                        row_state(gate).label()
+                        row_state(&s.processes[i]).label()
                     )
                     .into(),
                 );
@@ -190,7 +190,7 @@ impl ProjectInteraction {
                     "  Run {} {outcome}{code} · {:?} · {} ago · {} duration",
                     r.run_id,
                     r.trigger,
-                    format_age(s.now_ms.saturating_sub(r.started_at_ms)),
+                    format_age(s.now_ms.saturating_sub(r.ended_at_ms)),
                     format_age(r.ended_at_ms.saturating_sub(r.started_at_ms))
                 )
                 .into(),
@@ -224,6 +224,9 @@ impl ProjectInteraction {
             return InputResult::Ignored;
         };
         let n = self.links.len().max(1);
+        if matches!(code, KeyCode::Tab | KeyCode::BackTab) {
+            *top = usize::MAX;
+        }
         match code {
             KeyCode::Tab => *link = (*link + 1) % n,
             KeyCode::BackTab => *link = (*link + n - 1) % n,

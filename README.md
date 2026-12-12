@@ -256,8 +256,8 @@ active Processes until you apply the change with `R`.
 
 Press `i` and scroll with arrows, `j`/`k` or page keys. `Tab` cycles through
 Dependencies and dependents. Press `Enter` to inspect the linked Process,
-`-` to go back and `Esc` to close. A gate describes whether a new Run could
-start now. A running dependent keeps running if a gate later closes.
+`-` to go back and `Esc` to close. Each condition shows whether its Dependency is satisfied for a new Run.
+A running dependent keeps running if readiness changes.
 
 The configuration summary and sources describe the next Run under the selected
 Profile, captured when Stackhand loaded the Project. Changing files on disk

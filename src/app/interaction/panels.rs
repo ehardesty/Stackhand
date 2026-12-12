@@ -56,7 +56,26 @@ impl ProjectInteraction {
         } else {
             self.build_dialog(snapshot)?
         };
+        let reveal = matches!(
+            self.panel,
+            Panel::Inspect {
+                top: usize::MAX,
+                ..
+            }
+        );
         d.fit(screen);
+        if reveal {
+            let rows = usize::from(screen.height.min(36).saturating_sub(2));
+            if let Some(i) = d
+                .lines
+                .iter()
+                .position(|line| line.to_string().starts_with("› "))
+            {
+                d.top = i
+                    .saturating_sub(rows / 2)
+                    .min(d.lines.len().saturating_sub(rows));
+            }
+        }
         self.scroll_limit = Some(
             d.lines
                 .len()

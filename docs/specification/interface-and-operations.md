@@ -336,6 +336,15 @@ The product supports:
 - open effective configuration diagnostics;
 - quit with controlled shutdown.
 
+The Process inspector opens with `i`. Scroll with arrows or page keys, cycle
+Dependencies and dependents with Tab or Shift-Tab, follow with Enter and go
+back with `-`. Escape, `q` and `i` close it. Conditions describe whether a
+Dependency is satisfied for a new Run. Status describes the named Process.
+Configuration and source information comes from launch-time resolution for
+the selected Profile. The inspector omits arguments, shell text, environment
+values and configured probe targets. Paths, program names and diagnostics
+remain visible and may contain sensitive text.
+
 ### 27.1 Start Default and Start All
 
 Both actions recursively schedule required enabled Dependencies. A failed prerequisite may start again. A stopping prerequisite waits for cleanup. Processes remain visibly blocked until gates are satisfied. Starting a Process sets it and each scheduled prerequisite to desired running. Disabled Dependencies remain disabled and block the request.
