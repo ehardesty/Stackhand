@@ -36,6 +36,10 @@ pub(super) enum Panel {
     Closed,
     Help(usize),
     Find(String, usize),
+    Inspect {
+        top: usize,
+        link: usize,
+    },
     Actions(usize),
     Confirm(ProjectAction, usize),
 }
@@ -47,7 +51,11 @@ impl ProjectInteraction {
         screen: Rect,
     ) -> Option<Dialog> {
         self.scroll_limit = None;
-        let mut d = self.build_dialog(snapshot)?;
+        let mut d = if let Panel::Inspect { top, link } = self.panel {
+            self.details(snapshot, top, link)
+        } else {
+            self.build_dialog(snapshot)?
+        };
         d.fit(screen);
         self.scroll_limit = Some(
             d.lines
@@ -55,14 +63,14 @@ impl ProjectInteraction {
                 .saturating_sub(screen.height.min(36).saturating_sub(2) as usize),
         );
         match &mut self.panel {
-            Panel::Help(top) | Panel::Confirm(_, top) => *top = d.top,
+            Panel::Inspect { top, .. } | Panel::Help(top) | Panel::Confirm(_, top) => *top = d.top,
             _ => {}
         }
         Some(d)
     }
     fn build_dialog(&self, snapshot: &ProjectSnapshot) -> Option<Dialog> {
         let (slot, confirm) = match self.panel {
-            Panel::Closed => return None,
+            Panel::Closed | Panel::Inspect { .. } => return None,
             Panel::Find(ref query, n) => return Some(self.nav.dialog(query, n)),
             Panel::Help(top) => return Some(self.help(&snapshot.processes[self.selected], top)),
             Panel::Actions(n) => (n, false),
@@ -138,6 +146,7 @@ impl ProjectInteraction {
         let limit = self.scroll_limit.unwrap_or(usize::MAX);
         let selected = match &mut self.panel {
             Panel::Closed => return None,
+            Panel::Inspect { .. } => return Some(self.inspect_key(code, page, limit)),
             Panel::Find(..) => return Some(self.find_input(key)),
             Panel::Help(top) => {
                 if matches!(code, KeyCode::Esc | KeyCode::Char('q' | '?')) {

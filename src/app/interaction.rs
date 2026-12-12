@@ -63,6 +63,8 @@ pub(crate) struct ProjectInteraction {
     panel: Panel,
     scroll_limit: Option<usize>,
     nav: navigation::Navigation,
+    pub(super) inspection: crate::config::Inspection,
+    links: Vec<usize>,
     pub(super) notice: Option<String>,
     selected: usize,
     process_table: TableState,
@@ -650,4 +652,5 @@ mod mouse;
 mod panels;
 use panels::Panel;
 mod help;
+mod inspector;
 mod navigation;

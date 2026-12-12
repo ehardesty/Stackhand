@@ -23,6 +23,7 @@ pub(super) fn require_interactive_terminal() -> Result<()> {
 
 pub(super) struct ProjectSession {
     pub(super) duplicate: bool,
+    pub(super) inspection: crate::config::Inspection,
     supervisor: Option<SupervisorHandle>,
     deadline: Option<Instant>,
 }
@@ -38,6 +39,7 @@ impl ProjectSession {
             Self {
                 supervisor: Some(supervisor),
                 duplicate: false,
+                inspection: Default::default(),
                 deadline: None,
             },
             consoles,

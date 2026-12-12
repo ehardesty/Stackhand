@@ -70,6 +70,10 @@ impl ProjectInteraction {
             return true;
         }
         match c {
+            'i' => {
+                self.links.clear();
+                self.panel = Panel::Inspect { top: 0, link: 0 };
+            }
             'a' => self.panel = Panel::Actions(0),
             'R' => self
                 .project_commands
@@ -104,6 +108,8 @@ impl ProjectInteraction {
                 .push("  e/E           Next / previous problem or wait".into());
             d.lines
                 .push("  z             Zoom / restore console".into());
+            d.lines
+                .push("  i             Inspect Runs, Dependencies and configuration".into());
             let restart = if p.kind == ProcessKind::OneShot {
                 "Rerun"
             } else {

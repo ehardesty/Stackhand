@@ -111,8 +111,8 @@ pub fn run_selected_project(
     selection: &crate::config::ProjectSelection,
     autostart: bool,
 ) -> Result<SessionExit> {
-    let resolution = selection
-        .resolve()
+    let (resolution, inspection) = selection
+        .resolve_interactive()
         .map_err(|error| anyhow!("configuration error: {error}"))?;
     session::require_interactive_terminal()?;
     let session_lock = duplicate::acquire(&resolution.sources.base).ok();
@@ -136,6 +136,7 @@ pub fn run_selected_project(
         }
         let (mut project, consoles, outputs) =
             ProjectSession::start(resolution.into_project(), colors)?;
+        project.inspection = inspection;
         project.duplicate = session_lock.as_ref().is_some_and(|lock| lock.duplicate);
         if autostart && !stop.requested() {
             project.supervisor().command(Command::StartAutostart);
@@ -190,6 +191,7 @@ fn run_event_loop(
 ) -> Result<()> {
     let mut deferred = std::collections::VecDeque::new();
     let mut interaction = ProjectInteraction::default();
+    interaction.inspection = std::mem::take(&mut project.inspection);
     let mut pending_resize = PendingResize::default();
     let mut console_sizing = ConsoleSizing::default();
     let mut console_area =

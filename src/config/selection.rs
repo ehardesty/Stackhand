@@ -76,7 +76,7 @@ impl ProjectResolution {
 
 /// Resolve and validate one Project before any Process starts.
 pub fn resolve(request: ResolutionRequest) -> Result<ProjectResolution, ConfigError> {
-    resolve_selected(request, None, None)
+    resolve_selected(request, None, None, None)
 }
 
 #[derive(Debug, Default)]
@@ -92,15 +92,51 @@ impl ProjectSelection {
             resolution_request(self.path.as_deref(), self.profile.as_deref()),
             self.override_path.as_deref(),
             None,
+            None,
         )
     }
 
+    pub(crate) fn resolve_interactive(
+        &self,
+    ) -> Result<(ProjectResolution, Inspection), ConfigError> {
+        let mut capture = Inspection::default();
+        let resolution = resolve_selected(
+            resolution_request(self.path.as_deref(), self.profile.as_deref()),
+            self.override_path.as_deref(),
+            None,
+            Some(&mut capture),
+        )?;
+        let sources = &resolution.sources;
+        capture.paths = format!("Base · {}", sources.base.display());
+        if let Some(path) = &sources.local {
+            capture.paths.push_str(&format!(
+                "\n{} · {}",
+                if sources.explicit_override {
+                    "Explicit override"
+                } else {
+                    "Local override"
+                },
+                path.display()
+            ));
+        }
+        if (self.path.is_some() || self.override_path.is_some())
+            && let Some(personal) = discover_local_override(&sources.base)
+            && personal.canonicalize().ok()
+                != sources.local.as_ref().and_then(|p| p.canonicalize().ok())
+        {
+            capture
+                .paths
+                .push_str("\nPersonal stackhand.local.yaml was skipped.");
+        }
+        Ok((resolution, capture))
+    }
     pub fn explain(&self, name: &str) -> Result<(ResolutionSources, String), ConfigError> {
         let mut trace = explain::Trace::new(name);
         let resolution = resolve_selected(
             resolution_request(self.path.as_deref(), self.profile.as_deref()),
             self.override_path.as_deref(),
             Some(&mut trace),
+            None,
         )?;
         let mut report = trace.finish()?;
         if (self.path.is_some() || self.override_path.is_some())
@@ -132,6 +168,7 @@ fn resolve_selected(
     request: ResolutionRequest,
     selected: Option<&Path>,
     trace: Option<&mut explain::Trace>,
+    inspection: Option<&mut Inspection>,
 ) -> Result<ProjectResolution, ConfigError> {
     let (base, profile, discover) = match request {
         ResolutionRequest::Explicit { path, profile } => (
@@ -172,6 +209,7 @@ fn resolve_selected(
         local.as_deref(),
         selected.is_some(),
         trace,
+        inspection,
     )?;
     Ok(ProjectResolution {
         project,

@@ -9,6 +9,8 @@ mod env;
 mod explain;
 mod file;
 mod hooks;
+mod inspection;
+pub(crate) use inspection::Inspection;
 mod paths;
 mod profile;
 mod readiness;
@@ -55,7 +57,7 @@ mod selection;
 pub use selection::*;
 #[cfg(test)]
 fn load_file(path: &Path, profile: Option<&str>) -> Result<EffectiveProject, ConfigError> {
-    load_file_with_local(path, profile, None, false, None)
+    load_file_with_local(path, profile, None, false, None, None)
 }
 
 fn load_file_with_local(
@@ -64,6 +66,7 @@ fn load_file_with_local(
     local_path: Option<&Path>,
     explicit_override: bool,
     mut trace: Option<&mut explain::Trace>,
+    mut inspection: Option<&mut Inspection>,
 ) -> Result<EffectiveProject, ConfigError> {
     let base_dir = path.parent().unwrap_or(Path::new("."));
     let base_source = format!("base Project '{}'", path.display());
@@ -256,6 +259,18 @@ fn load_file_with_local(
                     files,
                     &selected.sources,
                 );
+            }
+            if let Some(capture) = inspection.as_deref_mut() {
+                let mut trace = explain::Trace::new(name);
+                trace.describe(
+                    &document,
+                    &overlay,
+                    label,
+                    selection,
+                    files,
+                    &selected.sources,
+                );
+                capture.record(selection, &selected.spec, trace.finish()?);
             }
             processes.push(selected.spec.clone());
             let project_environment_changes = selection.is_some_and(|name| {
