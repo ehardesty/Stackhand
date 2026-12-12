@@ -245,6 +245,15 @@ Use these keys while the Process list has focus:
 configuration or later Runs. Selecting a new Project Profile does not change
 active Processes until you apply the change with `R`.
 
+### Reading Project health
+
+The Process list's bottom border summarizes the Project. ▲ and ▼ count
+problems above and below the visible rows. A running Service can become
+**Not Ready** and block new starts while existing dependents keep running.
+**Unhealthy** takes precedence when liveness also fails. Restart delays
+count down in seconds. Logs mark each finished Run after cleanup, with its
+result, duration, available exit code and any scheduled automatic retry.
+
 ### Logs
 
 Pipe Processes always show Logs. Press `l` from the Process list to switch a

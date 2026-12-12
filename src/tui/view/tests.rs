@@ -7,7 +7,7 @@ fn row(name: &str, status: &str, selected: bool) -> ProcessRowView {
     ProcessRowView {
         name: name.to_string(),
         status: status.to_string(),
-        lifecycle_tone: LifecycleTone::Muted,
+        state: crate::tui::RowState::Ready,
         profile: None,
         cpu: None,
         memory: None,
@@ -26,7 +26,7 @@ fn row_with_metrics(
     ProcessRowView {
         name: name.to_string(),
         status: status.to_string(),
-        lifecycle_tone: LifecycleTone::Muted,
+        state: crate::tui::RowState::Ready,
         profile: None,
         cpu: Some(cpu.to_string()),
         memory: Some(memory.to_string()),
@@ -140,9 +140,9 @@ fn lifecycle_labels_use_semantic_terminal_palette_roles() {
         row("worker", "Waiting", false),
         row("api", "Failed", false),
     ];
-    rows[0].lifecycle_tone = LifecycleTone::Success;
-    rows[1].lifecycle_tone = LifecycleTone::Warning;
-    rows[2].lifecycle_tone = LifecycleTone::Error;
+    rows[0].state = crate::tui::RowState::Ready;
+    rows[1].state = crate::tui::RowState::Waiting;
+    rows[2].state = crate::tui::RowState::Failed;
     let buffer = rendered(&rows);
 
     for (row_index, label, color) in [
@@ -179,7 +179,7 @@ fn secondary_chrome_uses_the_legible_terminal_palette_role() {
 #[test]
 fn exactly_the_selected_row_is_reversed_without_replacing_its_state_color() {
     let mut rows = [row("web", "Ready", false), row("db", "Waiting", true)];
-    rows[1].lifecycle_tone = LifecycleTone::Warning;
+    rows[1].state = crate::tui::RowState::Waiting;
     let buffer = rendered(&rows);
 
     // The table header occupies row 1; Process rows start on row 2.
@@ -444,3 +444,17 @@ fn process_table_keeps_ratatui_scroll_state_between_frames() {
 }
 
 mod console;
+
+#[test]
+fn problems_outside_the_painted_list_point_to_the_hidden_row() {
+    let mut rows: Vec<_> = (0..30)
+        .map(|n| row(&format!("item{n}"), "Ready", n == 0))
+        .collect();
+    rows[25].state = crate::tui::RowState::Failed;
+    let text = buffer_text(&render_rows_at(&rows, 100, 24));
+    assert!(text.contains("▼ 1 · 1 failed"));
+    rows[0].selected = false;
+    rows[29].selected = true;
+    rows[0].state = crate::tui::RowState::NotReady;
+    assert!(buffer_text(&render_rows_at(&rows, 100, 24)).contains("▲ 1"));
+}

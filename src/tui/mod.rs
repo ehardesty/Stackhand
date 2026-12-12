@@ -1,4 +1,6 @@
 mod footer;
+mod indicators;
+pub(crate) use indicators::RowState;
 mod layout;
 mod mouse;
 mod profile_menu;

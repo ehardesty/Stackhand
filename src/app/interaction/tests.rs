@@ -350,7 +350,7 @@ fn profile_mouse_trigger_and_option_selection_are_routed_before_the_process_list
     let rows = [crate::tui::ProcessRowView {
         name: "api".to_string(),
         status: "Ready".to_string(),
-        lifecycle_tone: crate::tui::LifecycleTone::Success,
+        state: crate::tui::RowState::Ready,
         profile: None,
         cpu: None,
         memory: None,

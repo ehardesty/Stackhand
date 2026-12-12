@@ -84,7 +84,15 @@ pub(super) fn prove_restart_output(outputs: &OutputViews, process_id: ProcessId)
     let marker_count = snapshot
         .chunks
         .iter()
-        .filter(|chunk| matches!(chunk, crate::supervisor::RetainedChunk::Marker { .. }))
+        .filter(|chunk| {
+            matches!(
+                chunk,
+                crate::supervisor::RetainedChunk::Marker {
+                    kind: crate::output::MarkerKind::Start,
+                    ..
+                }
+            )
+        })
         .count();
     ensure!(
         marker_count >= 3,

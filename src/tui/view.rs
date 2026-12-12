@@ -13,7 +13,7 @@ use crate::terminal::{OwnedTerminalScrollbar, OwnedTerminalSnapshot};
 use super::footer::{VisibleActions, fit_text};
 use super::layout::{pane_inner, project_layout};
 use super::profile_menu::ProjectProfileMenu;
-use super::theme::{LifecycleTone, TERMINAL_THEME};
+use super::theme::TERMINAL_THEME;
 
 /// The active keyboard scope. Stackhand starts in the Process list so
 /// navigation and lifecycle keys work immediately. Only Console sends
@@ -144,7 +144,7 @@ pub enum ProcessListRow {
 pub struct ProcessRowView {
     pub name: String,
     pub status: String,
-    pub(crate) lifecycle_tone: LifecycleTone,
+    pub(crate) state: super::RowState,
     /// Effective profile text when the Process list needs a Profile column.
     pub profile: Option<String>,
     /// Compact aggregate CPU percentage, when the current Run has one.
@@ -475,7 +475,7 @@ fn render_process_table(
                 let mut cells = vec![
                     Cell::from(name),
                     Cell::from(row.status.as_str())
-                        .style(TERMINAL_THEME.lifecycle(row.lifecycle_tone)),
+                        .style(TERMINAL_THEME.lifecycle(row.state.tone())),
                 ];
                 if show_profile {
                     cells.push(Cell::from(row.profile.as_deref().unwrap_or("")));
@@ -517,6 +517,16 @@ fn render_process_table(
         matches!(list_row, ProcessListRow::Process(index) if rows.get(*index).is_some_and(|row| row.selected))
     }));
     frame.render_stateful_widget(table, pane, state);
+    super::indicators::render(
+        frame,
+        pane,
+        rows,
+        process_list,
+        state.offset(),
+        inner
+            .height
+            .saturating_sub(process_table_header_height(pane)),
+    );
     profile_title_trigger(pane, title)
 }
 

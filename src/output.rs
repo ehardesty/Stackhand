@@ -64,11 +64,19 @@ pub(crate) trait LogLines {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MarkerKind {
+    Start,
+    Hook,
+    End,
+}
+
 /// One retained Logs unit. Data retains its Run, observation order, observation
 /// time, and stream identity. PTY output uses [`OutputStream::Combined`].
 #[derive(Clone, Debug, PartialEq)]
 pub enum RetainedChunk {
     Marker {
+        kind: MarkerKind,
         run_id: u64,
         label: String,
         sequence: u64,
@@ -197,10 +205,23 @@ impl ProcessOutput {
     }
 
     pub(crate) fn hook_marker(&self, run_id: u64, label: String) {
-        self.mark_section(run_id, observation_millis(), Some(label));
+        self.mark_section(
+            run_id,
+            observation_millis(),
+            Some((MarkerKind::Hook, label)),
+        );
     }
 
-    fn mark_section(&self, run_id: u64, observed_at_ms: u64, section: Option<String>) {
+    pub(crate) fn end_marker(&self, run_id: u64, label: String) {
+        self.mark_section(run_id, observation_millis(), Some((MarkerKind::End, label)));
+    }
+
+    fn mark_section(
+        &self,
+        run_id: u64,
+        observed_at_ms: u64,
+        section: Option<(MarkerKind, String)>,
+    ) {
         let mut project = self.project.lock();
         let latest = project.processes[self.process].latest_run;
         if (section.is_some() && latest != Some(run_id))
@@ -222,7 +243,10 @@ impl ProcessOutput {
             self.process,
             RetainedChunk::Marker {
                 run_id,
-                label: section.unwrap_or_else(|| format!("── Run {run_id} started ──")),
+                kind: section.as_ref().map_or(MarkerKind::Start, |s| s.0),
+                label: section
+                    .map(|s| s.1)
+                    .unwrap_or_else(|| format!("── Run {run_id} started ──")),
                 sequence,
                 observed_at_ms,
             },

@@ -93,6 +93,34 @@ impl RealRunSeam {
 }
 
 impl RunSeam for RealRunSeam {
+    fn ended(&self, process: ProcessId, run: &super::RunSummary, retry: Option<(u32, u32)>) {
+        use super::RunExitDisposition::*;
+        let result = match run.exit {
+            Stopped => "stopped",
+            Success => "completed",
+            Failed { .. } => "failed",
+        };
+        let code = run
+            .exit_code
+            .map_or_else(String::new, |n| format!(" · exit {n}"));
+        let retry = retry.map_or_else(String::new, |(n, max)| format!(" · retry {n}/{max}"));
+        let elapsed = run.ended_at_ms.saturating_sub(run.started_at_ms);
+        let duration = if elapsed < 1000 {
+            format!("{elapsed}ms")
+        } else {
+            format!("{}s", elapsed / 1000)
+        };
+        if let Some(output) = self.outputs.for_process_id(process) {
+            output.end_marker(
+                run.run_id,
+                format!(
+                    "── Run {} {result}{code} · {duration}{retry} ──",
+                    run.run_id
+                ),
+            );
+        }
+    }
+
     fn cancel(&self, process_id: ProcessId, run_id: RuntimeRunId) {
         let key = (process_id.get(), run_id.get());
         if let Some(record) = self
@@ -211,8 +239,8 @@ impl RunSeam for RealRunSeam {
                     record.install(run, || {
                         drain = output_rx.map(|rx| drain_retained_output(rx, Arc::clone(&output)));
                     });
-                    let cleanup = super::after_stop::Cleanup::capture(intent, output, drain);
-                    own_run(key, root_pid, record, events, event_rx, cleanup);
+                    let cleanup = super::after_stop::Cleanup::capture(intent, output);
+                    own_run(key, root_pid, record, events, event_rx, cleanup, drain);
                 }
                 Err(error) => {
                     remove_record(&runs, key, &record);
@@ -383,6 +411,7 @@ fn own_run(
     events: SeamSender,
     event_rx: mpsc::Receiver<RunEvent>,
     mut cleanup: Option<super::after_stop::Cleanup>,
+    mut drain: Option<thread::JoinHandle<()>>,
 ) {
     let mut held: Option<FinishedRun> = None;
     loop {
@@ -411,6 +440,13 @@ fn own_run(
                 if !finished.cleanup_confirmed {
                     finished.detail.clone_from(&original.detail);
                 }
+            }
+            // Only confirmed cleanup guarantees that all pipe producers are closed.
+            // Drain their last bytes before a hook or the final Run marker.
+            if finished.cleanup_confirmed
+                && let Some(reader) = drain.take()
+            {
+                let _ = reader.join();
             }
             if finished.cleanup_confirmed
                 && let Some(hook) = cleanup.take()

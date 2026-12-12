@@ -3,8 +3,8 @@ use crossterm::event::{KeyCode, KeyEvent, MouseButton, MouseEventKind};
 use super::interaction::{is_quit, mouse_changes_focus, mouse_starts_console_focus, should_quit};
 use super::session::shutdown_result as report_shutdown_result;
 use super::view_model::{
-    format_age, format_cpu, format_rss, lifecycle_tone, metric_precision, process_list_rows,
-    process_list_title, process_rows, selected_header, status_label,
+    format_age, format_cpu, format_rss, metric_precision, process_list_rows, process_list_title,
+    process_rows, row_state, selected_header, status_label,
 };
 use super::*;
 use crate::supervisor::ProjectShutdownSnapshot;
@@ -193,7 +193,10 @@ fn tui_projection_keeps_lifecycle_reasons_visible() {
     process.current_run = None;
     process.blocked_reason = Some("all-ready: ready".to_string());
     assert_eq!(status_label(&process), "Waiting (all-ready: ready)");
-    assert_eq!(lifecycle_tone(&process), crate::tui::LifecycleTone::Warning);
+    assert_eq!(
+        row_state(&process).tone(),
+        crate::tui::LifecycleTone::Warning
+    );
     assert!(selected_header(&process, 5_000).contains("all-ready: ready"));
 
     process.lifecycle = crate::supervisor::Lifecycle::Running;
@@ -211,7 +214,11 @@ fn tui_projection_keeps_lifecycle_reasons_visible() {
     });
     assert!(selected_header(&process, 5_000).contains("readiness attempt 3: HTTP status 503"));
 
-    process.readiness = None;
+    assert_eq!(status_label(&process), "Not Ready");
+    assert_eq!(
+        row_state(&process).tone(),
+        crate::tui::LifecycleTone::Warning
+    );
     process.liveness = Some(crate::supervisor::LivenessStatus {
         kind: crate::supervisor::LivenessCheckKind::Http,
         state: crate::supervisor::LivenessState::Failing,
@@ -223,7 +230,7 @@ fn tui_projection_keeps_lifecycle_reasons_visible() {
         children: Vec::new(),
     });
     assert_eq!(status_label(&process), "Unhealthy");
-    assert_eq!(lifecycle_tone(&process), crate::tui::LifecycleTone::Error);
+    assert_eq!(row_state(&process).tone(), crate::tui::LifecycleTone::Error);
 
     process.lifecycle = crate::supervisor::Lifecycle::RestartBackoff;
     process.current_run = None;
@@ -234,10 +241,14 @@ fn tui_projection_keeps_lifecycle_reasons_visible() {
     });
     process.automatic_restart_budget.automatic_retries_used = 1;
     assert_eq!(status_label(&process), "Restarting (unhealthy)");
-    assert_eq!(lifecycle_tone(&process), crate::tui::LifecycleTone::Warning);
+    assert_eq!(
+        row_state(&process).tone(),
+        crate::tui::LifecycleTone::Warning
+    );
     let header = selected_header(&process, 5_000);
     assert!(header.contains("automatic retries 1/2"));
-    assert!(header.contains("next restart at 7500ms"));
+    assert!(header.contains("Restarting in 3s"));
+    assert!(selected_header(&process, 8000).contains("Restarting now"));
 
     process.lifecycle = crate::supervisor::Lifecycle::Stopped;
     process.restart_backoff = None;
@@ -246,7 +257,7 @@ fn tui_projection_keeps_lifecycle_reasons_visible() {
         detail: "Restart limit exhausted".to_string(),
     });
     assert_eq!(status_label(&process), "Failed (Restart limit exhausted)");
-    assert_eq!(lifecycle_tone(&process), crate::tui::LifecycleTone::Error);
+    assert_eq!(row_state(&process).tone(), crate::tui::LifecycleTone::Error);
     assert!(selected_header(&process, 5_000).contains("Restart limit exhausted"));
 }
 

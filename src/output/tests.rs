@@ -397,6 +397,7 @@ fn a_window_into_a_multiline_record_preserves_rows_and_copy_coordinates() {
     let snapshot = RetainedOutput {
         chunks: [
             RetainedChunk::Marker {
+                kind: MarkerKind::Start,
                 run_id: 1,
                 label: "Run 1".into(),
                 sequence: 0,

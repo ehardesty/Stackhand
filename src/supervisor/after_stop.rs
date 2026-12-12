@@ -12,7 +12,7 @@ use crate::runtime::{
 };
 use std::{
     sync::{Arc, mpsc},
-    thread::{self, JoinHandle},
+    thread,
     time::{Duration, Instant},
 };
 
@@ -26,15 +26,10 @@ pub(super) struct Cleanup {
     timeout: Duration,
     success: Vec<i32>,
     output: Arc<ProcessOutput>,
-    previous: Option<JoinHandle<()>>,
 }
 
 impl Cleanup {
-    pub fn capture(
-        intent: StartIntent,
-        output: Arc<ProcessOutput>,
-        previous: Option<JoinHandle<()>>,
-    ) -> Option<Self> {
+    pub fn capture(intent: StartIntent, output: Arc<ProcessOutput>) -> Option<Self> {
         let (hook, shell) = *intent.after_stop?;
         let (program, args) = hook.command.resolve(&shell);
         let mut command = SpawnCommand::new(program)
@@ -61,7 +56,6 @@ impl Cleanup {
             timeout: hook.timeout,
             success: hook.success_exit_codes,
             output,
-            previous,
         })
     }
 
@@ -87,11 +81,6 @@ impl Cleanup {
         record: &RunRecord,
         finished: &mut FinishedRun,
     ) -> (Option<String>, Option<OwnedRun>) {
-        // The main Run owner has already joined its readers, so drain their
-        // final queued chunks before inserting the hook delimiter.
-        if let Some(previous) = self.previous {
-            let _ = previous.join();
-        }
         let id = finished.run_id.get();
         self.output
             .hook_marker(id, format!("── after_stop · Run {id} ──"));

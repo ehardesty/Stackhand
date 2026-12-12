@@ -147,7 +147,13 @@ fn timeout_reaps_hook_tree_without_rewriting_the_one_shot_result() {
         .collect::<Vec<_>>()
         .join("\n");
     let mut remaining = lines.as_str();
-    for entry in ["root", "after_stop", "hook-output", "timed out"] {
+    for entry in [
+        "root",
+        "after_stop",
+        "hook-output",
+        "timed out",
+        "Run 1 completed · exit 7",
+    ] {
         remaining = remaining
             .split_once(entry)
             .unwrap_or_else(|| panic!("{entry} missing or out of order: {lines}"))

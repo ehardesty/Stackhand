@@ -65,7 +65,8 @@ pub use snapshot::{
 // The data-plane retained-output view is built alongside the Supervisor, so
 // its public types are reachable through this entry point.
 pub use crate::output::{
-    OutputViews, ProcessOutput, RETAINED_BYTES, RETAINED_CHUNKS, RetainedChunk, RetainedOutput,
+    MarkerKind, OutputViews, ProcessOutput, RETAINED_BYTES, RETAINED_CHUNKS, RetainedChunk,
+    RetainedOutput,
 };
 
 /// How long a snapshot request waits for the control task before giving up.

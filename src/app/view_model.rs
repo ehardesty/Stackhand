@@ -2,7 +2,7 @@
 
 use crate::model::OTHER_PROCESS_GROUP;
 use crate::supervisor::{Lifecycle, LivenessState, ProcessSnapshot, ProjectSnapshot};
-use crate::tui::{LifecycleTone, PortListView, ProcessListRow, ProcessRowView};
+use crate::tui::{PortListView, ProcessListRow, ProcessRowView};
 
 /// The one owner of the Process list's visual row sequence: where the
 /// non-selectable Process Group headings sit between the Process rows.
@@ -34,8 +34,8 @@ pub(super) fn process_rows(snapshot: &ProjectSnapshot, selected: usize) -> Vec<P
         .enumerate()
         .map(|(index, process)| ProcessRowView {
             name: process.name.clone(),
-            status: status_label(process),
-            lifecycle_tone: lifecycle_tone(process),
+            status: timed_status(process, snapshot.now_ms),
+            state: row_state(process),
             profile: show_profiles
                 .then(|| profile_label(process, snapshot.base_profile_name.as_str())),
             cpu: process.metrics.map(|metrics| {
@@ -153,88 +153,69 @@ pub(super) fn format_rss(kib: u64) -> String {
     }
 }
 
-/// Project structured lifecycle state into the concise row label. The label
-/// is a projection; the snapshot remains the authority.
-pub(super) fn status_label(process: &ProcessSnapshot) -> String {
-    if !process.enabled && process.current_run.is_none() {
-        return "Disabled".to_string();
-    }
-    if process.lifecycle == Lifecycle::Done {
-        return "Done".to_string();
-    }
-    // A liveness failure is a health result while the Run remains active.
-    // Controlled recovery uses Stopping or RestartBackoff instead.
-    if process.lifecycle == Lifecycle::Running
-        && process
-            .liveness
-            .as_ref()
-            .is_some_and(|liveness| liveness.state == LivenessState::Failing)
-    {
-        return "Unhealthy".to_string();
-    }
-    // A failure stays visible while the Process is not mid-shutdown or
-    // waiting through an automatic restart delay. Those states project their
-    // own reason into the label.
-    if !matches!(
-        process.lifecycle,
-        Lifecycle::Stopping | Lifecycle::RestartBackoff
-    ) && let Some(failure) = &process.failure
-    {
-        return format!("Failed ({})", short_reason(&failure.detail));
-    }
-    match process.lifecycle {
-        // Done returns above; this arm keeps the match exhaustive.
-        Lifecycle::Done | Lifecycle::Idle | Lifecycle::Stopped => "Stopped".to_string(),
-        Lifecycle::Starting => "Starting".to_string(),
-        Lifecycle::Running => "Ready".to_string(),
-        Lifecycle::Waiting => match &process.blocked_reason {
-            Some(reason) => format!("Waiting ({})", short_reason(reason)),
-            None => "Waiting".to_string(),
-        },
-        Lifecycle::Stopping => {
-            if let Some(failure) = &process.failure {
-                format!("Stopping ({})", short_reason(&failure.detail))
-            } else {
-                "Stopping".to_string()
-            }
+use crate::tui::RowState;
+
+pub(super) fn row_state(p: &ProcessSnapshot) -> RowState {
+    use Lifecycle::*;
+    match p.lifecycle {
+        _ if !p.enabled && p.current_run.is_none() => RowState::Disabled,
+        Done => RowState::Done,
+        Running
+            if p.liveness
+                .as_ref()
+                .is_some_and(|s| s.state == LivenessState::Failing) =>
+        {
+            RowState::Unhealthy
         }
-        Lifecycle::RestartBackoff => match &process.restart_backoff {
-            Some(backoff) => format!("Restarting ({})", short_reason(&backoff.reason)),
-            None => "Restarting".to_string(),
-        },
+        Stopping => RowState::Stopping,
+        RestartBackoff => RowState::Restarting,
+        _ if p.failure.is_some() => RowState::Failed,
+        Running
+            if p.readiness
+                .as_ref()
+                .is_some_and(|s| s.state != crate::supervisor::ReadinessState::Passing) =>
+        {
+            RowState::NotReady
+        }
+        Running => RowState::Ready,
+        Starting => RowState::Starting,
+        Waiting => RowState::Waiting,
+        Idle | Stopped => RowState::Stopped,
     }
 }
 
-pub(super) fn lifecycle_tone(process: &ProcessSnapshot) -> LifecycleTone {
-    if !process.enabled && process.current_run.is_none() {
-        return LifecycleTone::Muted;
+pub(super) fn status_label(p: &ProcessSnapshot) -> String {
+    let state = row_state(p);
+    let detail = match state {
+        RowState::Waiting => p.blocked_reason.as_deref(),
+        RowState::Failed | RowState::Stopping => p.failure.as_ref().map(|f| f.detail.as_str()),
+        RowState::Restarting => p.restart_backoff.as_ref().map(|r| r.reason.as_str()),
+        _ => None,
+    };
+    match detail {
+        Some(reason) => format!("{} ({})", state.label(), short_reason(reason)),
+        None => state.label().to_owned(),
     }
-    if process.lifecycle == Lifecycle::Done {
-        return LifecycleTone::Success;
+}
+
+fn timed_status(p: &ProcessSnapshot, now: u64) -> String {
+    if let Some(backoff) = &p.restart_backoff {
+        let seconds = backoff
+            .next_attempt_at_ms
+            .saturating_sub(now)
+            .div_ceil(1000);
+        return if seconds == 0 {
+            "Restarting now".into()
+        } else {
+            format!("Restarting in {seconds}s")
+        };
     }
-    if process.lifecycle == Lifecycle::Running
-        && process
-            .liveness
-            .as_ref()
-            .is_some_and(|liveness| liveness.state == LivenessState::Failing)
+    if p.lifecycle == Lifecycle::Starting
+        && let Some(check) = &p.readiness
     {
-        return LifecycleTone::Error;
+        return format!("Starting · {}", format_age(check.startup_elapsed_ms));
     }
-    if !matches!(
-        process.lifecycle,
-        Lifecycle::Stopping | Lifecycle::RestartBackoff
-    ) && process.failure.is_some()
-    {
-        return LifecycleTone::Error;
-    }
-    match process.lifecycle {
-        Lifecycle::Idle | Lifecycle::Stopped => LifecycleTone::Muted,
-        Lifecycle::Starting => LifecycleTone::Info,
-        Lifecycle::Running | Lifecycle::Done => LifecycleTone::Success,
-        Lifecycle::Waiting | Lifecycle::Stopping | Lifecycle::RestartBackoff => {
-            LifecycleTone::Warning
-        }
-    }
+    status_label(p)
 }
 
 /// A bounded, character-safe reason for one row.
@@ -259,7 +240,7 @@ pub(super) fn selected_header(process: &ProcessSnapshot, now_ms: u64) -> String 
     if let Some(pid) = process.root_pid {
         header.push_str(&format!(" · PID {pid}"));
     }
-    header.push_str(&format!(" · {}", status_label(process)));
+    header.push_str(&format!(" · {}", timed_status(process, now_ms)));
     let budget = &process.automatic_restart_budget;
     if budget.automatic_retries_used > 0 || budget.exhausted {
         header.push_str(&format!(
@@ -287,10 +268,15 @@ pub(super) fn selected_header(process: &ProcessSnapshot, now_ms: u64) -> String 
         }
     } else if process.lifecycle == Lifecycle::RestartBackoff {
         if let Some(backoff) = &process.restart_backoff {
-            header.push_str(&format!(
-                " · {} · next restart at {}ms",
-                backoff.reason, backoff.next_attempt_at_ms
-            ));
+            header.push_str(&format!(" · {}", backoff.reason));
+        }
+    } else if row_state(process) == RowState::Unhealthy {
+        if let Some(error) = process
+            .liveness
+            .as_ref()
+            .and_then(|s| s.last_error.as_deref())
+        {
+            header.push_str(&format!(" · liveness: {}", short_reason(error)));
         }
     } else if let Some(readiness) = &process.readiness {
         if let Some(last_error) = &readiness.last_error {

@@ -458,7 +458,11 @@ fn stop_during_spawn_retains_one_marker_and_early_pipe_output() {
         .filter_map(|(index, chunk)| {
             matches!(
                 chunk,
-                crate::output::RetainedChunk::Marker { run_id: 1, .. }
+                crate::output::RetainedChunk::Marker {
+                    run_id: 1,
+                    kind: crate::output::MarkerKind::Start,
+                    ..
+                }
             )
             .then_some(index)
         })

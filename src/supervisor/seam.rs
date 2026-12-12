@@ -236,6 +236,10 @@ pub struct StartIntent {
 
 /// The runtime seam. Implementations own every Run they start until stop.
 pub(crate) trait RunSeam: Send {
+    /// Publish the final outcome before the next Run can start.
+    fn ended(&self, _process: ProcessId, _summary: &super::RunSummary, _retry: Option<(u32, u32)>) {
+    }
+
     /// Cancel Run-scoped work that is not part of the Process Tree owner,
     /// such as output observations or future hooks. Cancellation is
     /// idempotent and never changes Supervisor state by itself.

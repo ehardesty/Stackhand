@@ -371,6 +371,16 @@ impl Core {
             // been released before the replacement timer is installed.
             self.schedule_automatic_restart(index, run_id, reason);
         }
+        let entry = &self.lifecycles[index];
+        let retry = entry.restart_backoff.map(|_| {
+            let budget = entry
+                .restart_budget
+                .snapshot(self.project.processes()[index].restart.max_restarts);
+            (budget.automatic_retries_used + 1, budget.max_restarts)
+        });
+        if let Some(summary) = entry.runs.back() {
+            self.seam.ended(entry.process_id, summary, retry);
+        }
         self.evaluate();
     }
 
