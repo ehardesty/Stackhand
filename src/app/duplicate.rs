@@ -1,4 +1,4 @@
-//! Advisory session detection. All participants keep a shared lock, including
+//! Advisory session detection. Participants try to keep a shared lock, including
 //! a second session that outlives the first. The file itself is never a signal.
 use std::fs::File;
 use std::path::Path;
@@ -36,13 +36,25 @@ pub(super) fn acquire(base: &Path) -> std::io::Result<SessionLock> {
     if !metadata.is_file() || metadata.uid() != uid || metadata.mode() & 0o077 != 0 {
         return Err(std::io::ErrorKind::PermissionDenied.into());
     }
-    let duplicate = match file.try_lock() {
+    let mut duplicate = match file.try_lock() {
         Ok(()) => false,
         Err(TryLockError::WouldBlock) => true,
         Err(TryLockError::Error(error)) => return Err(error),
     };
-    // On Unix flock converts our short exclusive lock into a shared one.
-    file.try_lock_shared().map_err(std::io::Error::from)?;
+    // A simultaneous launch can briefly hold the exclusive lock while
+    // converting to shared. Keep the warning even if that session stalls.
+    for attempt in 0..=5 {
+        match file.try_lock_shared() {
+            Ok(()) => break,
+            Err(TryLockError::WouldBlock) => {
+                duplicate = true;
+                if attempt < 5 {
+                    std::thread::sleep(std::time::Duration::from_millis(2));
+                }
+            }
+            Err(TryLockError::Error(error)) => return Err(error),
+        }
+    }
     Ok(SessionLock {
         _file: file,
         duplicate,

@@ -31,7 +31,27 @@ pub(super) fn targets(spec: &ProcessSpec) -> BTreeSet<SocketAddr> {
 }
 
 pub(super) fn busy(addr: &SocketAddr) -> bool {
-    use rustix::net::{AddressFamily, SocketType, bind, ipproto};
+    #[cfg(target_os = "macos")]
+    {
+        // Reuse skips TIME_WAIT on macOS, but allows a more specific bind
+        // alongside a wildcard listener. Only probe the wildcard address
+        // when a plain loopback bind failed and reuse cleared the conflict.
+        if !bind_conflicts(addr, false) {
+            return false;
+        }
+        let wildcard = if addr.is_ipv4() {
+            SocketAddr::from((Ipv4Addr::UNSPECIFIED, addr.port()))
+        } else {
+            SocketAddr::from((Ipv6Addr::UNSPECIFIED, addr.port()))
+        };
+        bind_conflicts(addr, true) || bind_conflicts(&wildcard, true)
+    }
+    #[cfg(not(target_os = "macos"))]
+    bind_conflicts(addr, cfg!(target_os = "linux"))
+}
+
+fn bind_conflicts(addr: &SocketAddr, reuse: bool) -> bool {
+    use rustix::net::{AddressFamily, SocketType, bind, ipproto, sockopt::set_socket_reuseaddr};
     let family = if addr.is_ipv4() {
         AddressFamily::INET
     } else {
@@ -39,7 +59,7 @@ pub(super) fn busy(addr: &SocketAddr) -> bool {
     };
     #[cfg(target_os = "linux")]
     let fd = {
-        use rustix::net::{SocketFlags, socket_with, sockopt::set_socket_reuseaddr};
+        use rustix::net::{SocketFlags, socket_with};
         let Ok(fd) = socket_with(
             family,
             SocketType::STREAM,
@@ -48,9 +68,6 @@ pub(super) fn busy(addr: &SocketAddr) -> bool {
         ) else {
             return false;
         };
-        // Avoid warning about reusable TIME_WAIT sockets. On macOS reuse
-        // can mask a wildcard listener, so only use it on Linux.
-        let _ = set_socket_reuseaddr(&fd, true);
         fd
     };
     #[cfg(not(target_os = "linux"))]
@@ -64,5 +81,33 @@ pub(super) fn busy(addr: &SocketAddr) -> bool {
         }
         fd
     };
+    if reuse {
+        let _ = set_socket_reuseaddr(&fd, true);
+    }
     bind(&fd, addr) == Err(rustix::io::Errno::ADDRINUSE)
+}
+
+#[cfg(all(test, target_os = "macos"))]
+#[test]
+fn distinguishes_a_wildcard_listener_from_its_closing_connection() {
+    use std::io::Read;
+    use std::net::{TcpListener, TcpStream};
+
+    let listener = TcpListener::bind((Ipv4Addr::UNSPECIFIED, 0)).unwrap();
+    let addr = SocketAddr::from((Ipv4Addr::LOCALHOST, listener.local_addr().unwrap().port()));
+    assert!(busy(&addr));
+    let mut client = TcpStream::connect(addr).unwrap();
+    let (server, _) = listener.accept().unwrap();
+    drop(listener);
+    drop(server);
+    assert_eq!(client.read(&mut [0]).unwrap(), 0);
+    // The server closed first, as it can after an HTTP health check.
+    drop(client);
+    let warned = busy(&addr);
+    // Another test may have acquired the port in the meantime. Only
+    // compare the warning when a real replacement could bind.
+    if let Ok(_replacement) = TcpListener::bind(addr) {
+        assert!(!warned, "a reusable connection was reported as a listener");
+        assert!(busy(&addr));
+    }
 }

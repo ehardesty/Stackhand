@@ -445,7 +445,9 @@ manual starts still work.
 
 Before each Run, Stackhand briefly tries to bind the loopback TCP addresses
 in its TCP and HTTP readiness and liveness checks. It checks both loopback
-families for `localhost`. It does no DNS lookup and sends no traffic. A busy
+families for `localhost`. On macOS, if address reuse clears a conflict,
+Stackhand also checks the wildcard address for a listener on all interfaces.
+It does no DNS lookup and sends no traffic. A busy
 address appears in Logs and the first busy port appears in the selected
 Run header. Another service might answer a check. A recently closed socket or
 an intentionally shared service may also trigger a warning. This check cannot
