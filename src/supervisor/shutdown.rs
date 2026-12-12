@@ -92,7 +92,7 @@ impl Core {
         if !state.remaining.remove(&index) {
             return;
         }
-        if !confirmed {
+        if !confirmed || detail.is_some() {
             state.failures.push(ProcessShutdownFailure {
                 process: self.project.processes()[index].name.clone(),
                 detail: detail.unwrap_or_else(|| "Run cleanup did not fully confirm".to_string()),

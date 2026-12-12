@@ -59,6 +59,7 @@ enum CleanupPurpose {
 
 #[derive(Clone, Copy, Debug)]
 pub(super) struct CleanupDecision {
+    pub(super) replacement: bool,
     pub(super) timed_out: bool,
     pub(super) unhealthy: bool,
     pub(super) automatic_restart_suppressed: bool,
@@ -67,6 +68,7 @@ pub(super) struct CleanupDecision {
 impl CleanupPurpose {
     fn decision(self) -> CleanupDecision {
         CleanupDecision {
+            replacement: matches!(self, Self::ExplicitReplacement),
             timed_out: matches!(
                 self,
                 Self::StartupTimeout
@@ -571,6 +573,14 @@ impl ProcessLifecycle {
     pub(super) fn begin_shutdown_cleanup(&mut self) {
         debug_assert!(self.current_run.is_some());
         self.lifecycle = Lifecycle::Stopping;
+    }
+
+    /// Drop observations of the stopped tree while keeping its Run reserved.
+    pub(super) fn begin_after_stop(&mut self) {
+        self.lifecycle = Lifecycle::Stopping;
+        self.root_pid = None;
+        self.metrics = None;
+        self.clear_listening_ports();
     }
 
     pub(super) fn cleanup_decision(&self) -> CleanupDecision {

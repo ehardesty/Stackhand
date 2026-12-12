@@ -112,7 +112,8 @@ are public. Keep credentials out of them because command arguments, URLs
 and diagnostics can reveal their values.
 
 Use `${vars.NAME}` in direct command arguments, inline environment values,
-TCP hosts and ports, HTTP URLs and exec check arguments and environment.
+TCP hosts and ports, HTTP URLs, and the arguments and environment of exec
+checks and cleanup commands.
 Programs, paths, shell expressions, log patterns and file contents stay
 literal. Use `$${vars.NAME}` for a literal reference in an expanded field.
 Substitution preserves argument boundaries and never interprets a value
@@ -237,6 +238,7 @@ A PTY accepts keyboard input while its console has focus. Set
 | `restart.backoff` | Positive duration | `2s` |
 | `restart.max_restarts` | Nonnegative whole number | `5` |
 | `restart.on_unhealthy` | Boolean | `false` |
+| `hooks.after_stop` | Bounded cleanup command | None |
 
 A direct command is a sequence. Every item must be a string:
 
@@ -449,3 +451,45 @@ Run header. Another service might answer a check. A recently closed socket or
 an intentionally shared service may also trigger a warning. This check cannot
 reserve a port, prove ownership or catch later conflicts. It has no effect
 on check results or restart policy.
+
+## Cleanup after a Run
+
+Use `hooks.after_stop` when a Process leaves external resources to release.
+
+```yaml
+processes:
+  worker:
+    command: [worker, serve]
+    hooks:
+      after_stop:
+        command: [worker, release]
+        environment: {INTERACTIVE: "false"}
+        timeout: 5s
+        success_exit_codes: [0, 2]
+```
+
+Set exactly one of `command` and `shell`. The hook uses the original Run's
+working directory and environment. Override them with a Project-relative
+`cwd` and an `environment` mapping. Null entries remove inherited keys.
+The default success code is 0. Process Profiles cannot change hooks.
+
+After a successful spawn, the hook runs once following confirmed Process
+Tree cleanup, including natural exits, failures, stops, restarts and
+Project shutdown. A failed spawn has no hook. If Stackhand cannot confirm a tree has
+stopped, it blocks replacement for safety. A cached unconfirmed outcome
+can hold that Run for the rest of the session. Check the reported PIDs
+before relaunching. Replacement and One-shot completion wait for the hook.
+Stop and Restart do not interrupt a hook that is already running. A Service in cleanup cannot satisfy `started` or `ready`.
+
+The timeout defaults to 10s and must be positive and at most 60s.
+Stopping the hook's own Process Tree can take up to another 2s. Project
+shutdown uses one shared deadline. Stackhand shortens or skips a hook to
+reserve 2s for cleanup and 100ms to report the result. Write idempotent cleanup commands
+that can tolerate interruption.
+
+Hooks have closed stdin and no terminal. Output and failure diagnostics
+appear between markers in the Process's bounded Logs history. A nonzero
+unaccepted exit or timeout leaves the original Run outcome intact.
+A hook failure or skip during Project shutdown appears in the shutdown
+report and makes Stackhand exit nonzero, even when the Process itself
+exited successfully.

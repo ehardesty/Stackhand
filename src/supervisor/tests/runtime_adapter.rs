@@ -53,6 +53,7 @@ fn intent(program: &str, args: &[&str]) -> StartIntent {
         env_remove: Vec::new(),
         transport: StartTransport::Pipe,
         log_matchers: Vec::new(),
+        after_stop: None,
         endpoints: Default::default(),
     }
 }

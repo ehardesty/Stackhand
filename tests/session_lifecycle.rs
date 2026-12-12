@@ -262,3 +262,31 @@ fn term_during_color_negotiation_restores_terminal_without_starting_processes() 
     assert!(terminal.text().contains("Project shutdown complete"));
     project.assert_no_start();
 }
+
+#[test]
+fn failed_cleanup_is_reported_after_terminal_restoration_and_sets_exit_status() {
+    let project = Project::new();
+    fs::write(
+        &project.config,
+        r#"
+version: 1
+processes:
+  app:
+    shell: "echo running > started; exec sleep 20"
+    hooks:
+      after_stop: {command: [sh, -c, "exit 17"]}
+"#,
+    )
+    .unwrap();
+    let mut terminal = Terminal::start(&project, &[], None);
+    wait_until(|| project.root.join("started").is_file(), "app to start");
+    terminal.send(b"q");
+    assert!(!terminal.wait().success());
+    assert!(
+        terminal
+            .text()
+            .contains("app: after_stop: exited with code 17"),
+        "{}",
+        terminal.text()
+    );
+}

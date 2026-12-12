@@ -21,7 +21,7 @@ pub(crate) const EXEC_DIAGNOSTIC_LIMIT_BYTES: usize = 8 * 1_024;
 const EXEC_OUTPUT_POLL: Duration = Duration::from_millis(20);
 const EXEC_EXIT_POLL: Duration = Duration::from_millis(10);
 const EXEC_CLEANUP_BUDGET: Duration = Duration::from_secs(2);
-const EXEC_CLEANUP_LADDER: ShutdownLadder = ShutdownLadder {
+pub(super) const EXEC_CLEANUP_LADDER: ShutdownLadder = ShutdownLadder {
     graceful_timeout: Duration::from_millis(100),
     terminate_timeout: Duration::from_millis(100),
     final_deadline: Duration::from_secs(2),

@@ -42,7 +42,7 @@ impl Core {
         // result. A cleanup failure still has authority to finish shutdown;
         // all other late observations are discarded.
         if self.lifecycles[index].run_cancelled
-            && !matches!(event, SeamEvent::Finished(_))
+            && !matches!(event, SeamEvent::Finished(_) | SeamEvent::CleaningUp { .. })
             && !(self.shutdown_in_progress() && matches!(event, SeamEvent::Failed { .. }))
         {
             return;
@@ -64,6 +64,11 @@ impl Core {
             _ => {}
         }
         match event {
+            SeamEvent::CleaningUp { .. } => {
+                self.cancel_run_work(index);
+                self.lifecycles[index].begin_after_stop();
+                self.evaluate();
+            }
             SeamEvent::Spawned { root_pid, .. } => {
                 if self.lifecycles[index].spawned {
                     // A Run has one authoritative spawn fact. Repeated
@@ -237,10 +242,26 @@ impl Core {
         // identity gate below makes a result released after this point
         // harmless.
         self.cancel_run_work(index);
-        if !finished.intentional_stop && !cleanup.timed_out {
+        // A replacement can be requested while the previous Run is in
+        // after_stop. Do not let a late natural exit cancel that request.
+        let has_hook = self.project.processes()[index].after_stop.is_some();
+        if !finished.intentional_stop
+            && !cleanup.timed_out
+            && (!has_hook || finished.cleanup_confirmed)
+        {
             match self.project.processes()[index].kind {
-                ProcessKind::OneShot => self.complete_one_shot(index, finished.exit_code),
-                ProcessKind::Service => self.observe_service_exit(index, finished.exit_code),
+                ProcessKind::OneShot => {
+                    self.complete_one_shot(index, finished.exit_code);
+                    if has_hook && cleanup.replacement {
+                        self.lifecycles[index].desired = super::core::DesiredState::Running;
+                    }
+                }
+                ProcessKind::Service => {
+                    self.observe_service_exit(index, finished.exit_code);
+                    if has_hook && cleanup.replacement {
+                        self.lifecycles[index].clear_restart_state();
+                    }
+                }
             }
         }
 
@@ -289,7 +310,10 @@ impl Core {
         outcome: TerminalOutcome,
     ) -> Option<RestartReason> {
         let cleanup = self.lifecycles[index].cleanup_decision();
-        if self.shutdown_in_progress() || cleanup.automatic_restart_suppressed {
+        if self.shutdown_in_progress()
+            || cleanup.automatic_restart_suppressed
+            || (cleanup.replacement && self.project.processes()[index].after_stop.is_some())
+        {
             return None;
         }
         if cleanup.unhealthy {

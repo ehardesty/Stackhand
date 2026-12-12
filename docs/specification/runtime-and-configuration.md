@@ -239,7 +239,13 @@ Hook stdout/stderr is always drained and retained within a bounded hook-output b
 ### 13.7 `after_stop`
 
 - Best effort.
-- Runs after the process tree is confirmed stopped or the shutdown attempt is concluded.
+- Runs once after confirmed Process Tree cleanup for a spawned Run. It uses
+  that Run's configuration. A replacement waits until cleanup finishes.
+- The timeout defaults to 10s and cannot exceed 60s. Reserve up to 2s for
+  hook tree cleanup and 100ms for reporting within the shared Project
+  deadline. Skip a hook when this reserve cannot be met. Preserve the Run
+  exit. During Project shutdown, a skip or failure makes the session exit
+  nonzero and appears in the shutdown report.
 - Does not delay application exit indefinitely.
 
 ### 13.8 `on_failure`

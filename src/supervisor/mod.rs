@@ -24,6 +24,7 @@ use crate::supervisor::probe::RealProbes;
 use crate::supervisor::runtime::RealRunSeam;
 use crate::supervisor::seam::{ProbeSeam, RunSeam, SeamEvent, SeamSender};
 
+mod after_stop;
 mod checks;
 mod clock;
 mod command;

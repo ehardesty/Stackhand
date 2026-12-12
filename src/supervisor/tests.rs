@@ -582,5 +582,6 @@ mod dependency_recovery;
 #[cfg(test)]
 mod transition_matrix;
 
+mod after_stop;
 #[cfg(test)]
 mod threaded;

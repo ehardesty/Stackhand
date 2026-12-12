@@ -91,6 +91,11 @@ pub enum SeamEvent {
         run_id: RunId,
         root_pid: Option<OsPid>,
     },
+    /// The main tree stopped. The Run stays reserved until cleanup finishes.
+    CleaningUp {
+        process_id: ProcessId,
+        run_id: RunId,
+    },
     /// The Run and its bounded cleanup finished.
     Finished(FinishedRun),
     /// The Run could not start or an owned worker failed. Carries no output
@@ -157,7 +162,8 @@ pub enum SeamEvent {
 impl SeamEvent {
     pub(crate) fn process_id(&self) -> ProcessId {
         match self {
-            Self::Spawned { process_id, .. }
+            Self::CleaningUp { process_id, .. }
+            | Self::Spawned { process_id, .. }
             | Self::Failed { process_id, .. }
             | Self::OutputFailure { process_id, .. }
             | Self::Metrics { process_id, .. }
@@ -171,7 +177,8 @@ impl SeamEvent {
 
     pub(crate) fn run_id(&self) -> RunId {
         match self {
-            Self::Spawned { run_id, .. }
+            Self::CleaningUp { run_id, .. }
+            | Self::Spawned { run_id, .. }
             | Self::Failed { run_id, .. }
             | Self::OutputFailure { run_id, .. }
             | Self::Metrics { run_id, .. }
@@ -220,6 +227,7 @@ pub struct StartIntent {
     /// Keys removed from the inherited parent environment.
     pub env_remove: Vec<String>,
     pub transport: StartTransport,
+    pub(crate) after_stop: Option<Box<(crate::model::AfterStop, ShellConfig)>>,
     pub(crate) endpoints: std::collections::BTreeSet<std::net::SocketAddr>,
     /// Literal log checks to attach before this Run is spawned. Liveness
     /// entries are placeholders until the first attempt is armed.

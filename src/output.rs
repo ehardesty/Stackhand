@@ -193,10 +193,18 @@ impl ProcessOutput {
     }
 
     pub(crate) fn mark_run_at(&self, run_id: u64, observed_at_ms: u64) {
+        self.mark_section(run_id, observed_at_ms, None);
+    }
+
+    pub(crate) fn hook_marker(&self, run_id: u64, label: String) {
+        self.mark_section(run_id, observation_millis(), Some(label));
+    }
+
+    fn mark_section(&self, run_id: u64, observed_at_ms: u64, section: Option<String>) {
         let mut project = self.project.lock();
-        if project.processes[self.process]
-            .latest_run
-            .is_some_and(|latest| run_id <= latest)
+        let latest = project.processes[self.process].latest_run;
+        if (section.is_some() && latest != Some(run_id))
+            || (section.is_none() && latest.is_some_and(|latest| run_id <= latest))
         {
             return;
         }
@@ -207,12 +215,14 @@ impl ProcessOutput {
         let sequence = project.next_sequence;
         project.next_sequence = project.next_sequence.wrapping_add(1);
         project.processes[self.process].latest_run = Some(run_id);
-        project.processes[self.process].busy_port = None;
+        if section.is_none() {
+            project.processes[self.process].busy_port = None;
+        }
         project.push(
             self.process,
             RetainedChunk::Marker {
                 run_id,
-                label: format!("── Run {run_id} started ──"),
+                label: section.unwrap_or_else(|| format!("── Run {run_id} started ──")),
                 sequence,
                 observed_at_ms,
             },

@@ -207,12 +207,12 @@ impl RunSeam for RealRunSeam {
                         pause.pause_worker();
                     }
                     let root_pid = run.root_pid();
+                    let mut drain = None;
                     record.install(run, || {
-                        if let Some(output_rx) = output_rx {
-                            drain_retained_output(output_rx, outputs, intent.process_id);
-                        }
+                        drain = output_rx.map(|rx| drain_retained_output(rx, Arc::clone(&output)));
                     });
-                    own_run(key, root_pid, record, events, event_rx);
+                    let cleanup = super::after_stop::Cleanup::capture(intent, output, drain);
+                    own_run(key, root_pid, record, events, event_rx, cleanup);
                 }
                 Err(error) => {
                     remove_record(&runs, key, &record);
@@ -355,14 +355,10 @@ fn build_pty_output_observer(
 /// bounded data-plane stream, not a lifecycle result; continuing the drain
 /// preserves final child output while the existing `OwnedRun` cleanup ladder
 /// runs. Lifecycle events are gated separately by `RunRecord::cancel`.
-fn drain_retained_output(
+pub(super) fn drain_retained_output(
     output_rx: RunOutputReceiver,
-    outputs: Arc<OutputViews>,
-    process_id: ProcessId,
-) {
-    let Some(module) = outputs.for_process_id(process_id) else {
-        return;
-    };
+    module: Arc<ProcessOutput>,
+) -> thread::JoinHandle<()> {
     thread::spawn(move || {
         loop {
             match output_rx.recv_timeout(OUTPUT_DRAIN_POLL) {
@@ -371,7 +367,7 @@ fn drain_retained_output(
                 Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return,
             }
         }
-    });
+    })
 }
 
 /// Own one Run from spawn through confirmed cleanup. The same loop forwards
@@ -386,7 +382,9 @@ fn own_run(
     record: Arc<RunRecord>,
     events: SeamSender,
     event_rx: mpsc::Receiver<RunEvent>,
+    mut cleanup: Option<super::after_stop::Cleanup>,
 ) {
+    let mut held: Option<FinishedRun> = None;
     loop {
         forward_pending_events(key, &event_rx, &events);
         let natural_exit = root_pid.is_some_and(root_exit_pending);
@@ -404,7 +402,28 @@ fn own_run(
             // Finalization joins the Run workers. Forward their remaining
             // live diagnostics before publishing the returned outcome.
             forward_pending_events(key, &event_rx, &events);
-            let finished = finished_run(key, &result, cause.intentional_stop());
+            let mut finished = finished_run(key, &result, cause.intentional_stop());
+            if let Some(original) = held.as_ref() {
+                // A retry for an unconfirmed hook tree cannot replace the
+                // original root's disposition or execute the hook twice.
+                finished.exit_code = original.exit_code;
+                finished.intentional_stop = original.intentional_stop;
+                if !finished.cleanup_confirmed {
+                    finished.detail.clone_from(&original.detail);
+                }
+            }
+            if finished.cleanup_confirmed
+                && let Some(hook) = cleanup.take()
+            {
+                events.send(SeamEvent::CleaningUp {
+                    process_id: finished.process_id,
+                    run_id: finished.run_id,
+                });
+                if let Some(unconfirmed) = hook.execute(&record, &mut finished) {
+                    held = Some(finished.clone());
+                    run = unconfirmed;
+                }
+            }
             let cleanup_confirmed = finished.cleanup_confirmed;
             record.finish(run, cleanup_confirmed);
             events.send(SeamEvent::Finished(finished));

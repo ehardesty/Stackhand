@@ -376,6 +376,10 @@ impl Core {
             working_dir: spec.working_dir.clone(),
             env: spec.env.clone(),
             env_remove: spec.env_remove.clone(),
+            after_stop: spec
+                .after_stop
+                .clone()
+                .map(|hook| Box::new((hook, self.project.shell().clone()))),
             endpoints: super::preflight::targets(spec),
             transport: match spec.terminal_mode {
                 crate::model::TerminalMode::Pipe => StartTransport::Pipe,
