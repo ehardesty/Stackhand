@@ -51,6 +51,18 @@ pub enum ReadinessCheckKind {
     All,
 }
 
+impl ReadinessCheckKind {
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Self::Tcp => "TCP",
+            Self::Http => "HTTP",
+            Self::Exec => "exec",
+            Self::Log => "log",
+            Self::All => "all",
+        }
+    }
+}
+
 /// The liveness name for the shared check-kind vocabulary.
 pub use ReadinessCheckKind as LivenessCheckKind;
 

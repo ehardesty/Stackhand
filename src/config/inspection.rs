@@ -1,7 +1,8 @@
 //! Capture safe launch-time descriptions while the resolver has all layers.
 //! No file reads or access to the child's environment in the event loop.
+use super::show::duration_label;
 use super::*;
-use crate::model::CommandForm;
+use crate::model::{CommandForm, InputPolicy, ProcessKind, TerminalMode};
 use std::fmt::Write;
 
 #[derive(Default)]
@@ -28,20 +29,34 @@ impl Inspection {
         }
         .unwrap();
         writeln!(info, "Directory · {}", p.working_dir.display()).unwrap();
+        let kind = match p.kind {
+            ProcessKind::Service => "Service",
+            ProcessKind::OneShot => "One-shot",
+        };
+        let terminal = match p.terminal_mode {
+            TerminalMode::Pty => "PTY",
+            TerminalMode::Pipe => "pipe",
+        };
+        let input = match p.input_policy {
+            InputPolicy::Focused => "when focused",
+            InputPolicy::Disabled => "disabled",
+        };
+        writeln!(info, "{kind} · {terminal} · input {input}").unwrap();
+        let policy = p.restart.policy.label().replace('_', " ");
+        let recovery = if p.restart.on_unhealthy {
+            "restart when unhealthy"
+        } else {
+            "keep running when unhealthy"
+        };
         writeln!(
             info,
-            "{:?} · {:?} · input {:?}",
-            p.kind, p.terminal_mode, p.input_policy
-        )
-        .unwrap();
-        writeln!(
-            info,
-            "Restart · {:?} · {:?} backoff · {} retries · on unhealthy {}",
-            p.restart.policy, p.restart.backoff, p.restart.max_restarts, p.restart.on_unhealthy
+            "Restart · {policy} · {} backoff · {} retries · {recovery}",
+            duration_label(p.restart.backoff),
+            p.restart.max_restarts
         )
         .unwrap();
         if let Some(timeout) = p.readiness.as_ref().and_then(|r| r.startup_timeout) {
-            writeln!(info, "Startup timeout · {timeout:?}").unwrap();
+            writeln!(info, "Startup timeout · {}", duration_label(timeout)).unwrap();
         }
         for (kind, checks) in [
             ("Ready", p.readiness.as_ref().map(|r| &r.checks)),
@@ -50,10 +65,10 @@ impl Inspection {
             for c in checks.into_iter().flatten() {
                 writeln!(
                     info,
-                    "{kind} · {:?} every {:?} · timeout {:?} · pass {} / fail {}",
-                    crate::supervisor::ReadinessCheckKind::from(&c.probe),
-                    c.interval,
-                    c.timeout,
+                    "{kind} · {} every {} · timeout {} · pass {} / fail {}",
+                    crate::supervisor::ReadinessCheckKind::from(&c.probe).label(),
+                    duration_label(c.interval),
+                    duration_label(c.timeout),
                     c.success_threshold,
                     c.failure_threshold
                 )
@@ -61,7 +76,12 @@ impl Inspection {
             }
         }
         if let Some(hook) = &p.after_stop {
-            writeln!(info, "after_stop · {:?} timeout", hook.timeout).unwrap();
+            writeln!(
+                info,
+                "after_stop · {} timeout",
+                duration_label(hook.timeout)
+            )
+            .unwrap();
         }
         info.push_str("\nSources at launch\n");
         info.push_str(&sources);

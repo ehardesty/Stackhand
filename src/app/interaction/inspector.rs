@@ -71,7 +71,18 @@ impl ProjectInteraction {
             );
         }
         if let Some(f) = &p.failure {
-            lines.push(format!("{:?} · {}", f.kind, f.detail).into());
+            use crate::supervisor::FailureKind::*;
+            let kind = match f.kind {
+                Configuration => "Configuration",
+                Spawn => "Spawn",
+                ProcessExit => "Process exit",
+                Readiness => "Readiness",
+                Liveness => "Liveness",
+                Output => "Output",
+                Shutdown => "Shutdown",
+                RestartLimit => "Restart limit",
+            };
+            lines.push(format!("{kind} · {}", f.detail).into());
         }
         if let Some(reason) = &p.blocked_reason {
             lines.push(format!("Waiting for {reason}").into());
@@ -79,8 +90,8 @@ impl ProjectInteraction {
         if let Some(r) = &p.readiness {
             lines.push(
                 format!(
-                    "Readiness · {:?} {:?} · {} attempts · {} elapsed",
-                    r.kind,
+                    "Readiness · {} {:?} · {} attempts · {} elapsed",
+                    r.kind.label(),
                     r.state,
                     r.attempts,
                     format_age(r.startup_elapsed_ms)
@@ -99,8 +110,8 @@ impl ProjectInteraction {
         if let Some(r) = &p.liveness {
             lines.push(
                 format!(
-                    "Liveness · {:?} {:?} · {} attempts · {} elapsed",
-                    r.kind,
+                    "Liveness · {} {:?} · {} attempts · {} elapsed",
+                    r.kind.label(),
                     r.state,
                     r.attempts,
                     format_age(r.elapsed_ms)
@@ -180,6 +191,16 @@ impl ProjectInteraction {
             lines.push("  No finished Runs".into());
         }
         for r in p.recent_runs.iter().rev() {
+            use crate::supervisor::RunTrigger::*;
+            let trigger = match r.trigger {
+                Manual => "manual",
+                Autostart => "autostart",
+                StartAnyway => "Start Anyway",
+                Restart => "restart",
+                Rerun => "rerun",
+                AutomaticRestart => "automatic restart",
+                Dependency => "Dependency",
+            };
             let outcome = match r.exit {
                 RunExitDisposition::Stopped => "stopped",
                 RunExitDisposition::Success => "completed",
@@ -190,9 +211,8 @@ impl ProjectInteraction {
                 .map_or(String::new(), |code| format!(" · exit {code}"));
             lines.push(
                 format!(
-                    "  Run {} {outcome}{code} · {:?} · {} ago · {} duration",
+                    "  Run {} {outcome}{code} · {trigger} · {} ago · {} duration",
                     r.run_id,
-                    r.trigger,
                     format_age(s.now_ms.saturating_sub(r.ended_at_ms)),
                     format_age(r.ended_at_ms.saturating_sub(r.started_at_ms))
                 )
@@ -268,9 +288,9 @@ fn probes(
     for child in children {
         lines.push(
             format!(
-                "  {}. {:?} {:?} · {} attempts · {} passing / {} failing",
+                "  {}. {} {:?} · {} attempts · {} passing / {} failing",
                 child.index,
-                child.kind,
+                child.kind.label(),
                 child.state,
                 child.attempts,
                 child.consecutive_successes,

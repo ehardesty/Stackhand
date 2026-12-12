@@ -385,9 +385,13 @@ where
 }
 
 fn duration(value: Duration) -> Value {
+    string(duration_label(value))
+}
+
+pub(super) fn duration_label(value: Duration) -> String {
     let milliseconds = value.as_millis();
     if milliseconds == 0 {
-        return string("0ms");
+        return "0ms".into();
     }
     let (amount, suffix) = if milliseconds.is_multiple_of(3_600_000) {
         (milliseconds / 3_600_000, "h")
@@ -398,7 +402,7 @@ fn duration(value: Duration) -> Value {
     } else {
         (milliseconds, "ms")
     };
-    string(format!("{amount}{suffix}"))
+    format!("{amount}{suffix}")
 }
 
 #[cfg(test)]
