@@ -27,6 +27,7 @@ pub(crate) enum VisibleAction {
     ChooseProfile,
     ClearSelection,
     CloseProfileMenu,
+    CloseCombined,
     Copy,
     EnterCopy,
     ExitCopy,
@@ -578,6 +579,13 @@ fn footer_content(
         return content;
     }
     let hints = &mut content.hints;
+    if view.combined {
+        hints.push(Hint::action(
+            "L: close Combined Logs",
+            VisibleAction::CloseCombined,
+            Essential,
+        ));
+    }
     match view.mode {
         ConsoleViewMode::ProcessList => append_process_list_controls(hints, view),
         ConsoleViewMode::Console if view.pane == ConsolePaneKind::Terminal => {
@@ -664,6 +672,16 @@ fn append_process_list_controls(hints: &mut Vec<Hint>, view: ConsoleViewState) {
     }
     hints.push(Hint::action("?: help", VisibleAction::Help, Useful));
     hints.push(Hint::text("j/k: select", Extra));
+    if view.combined {
+        hints.push(Hint::action(
+            "Tab: Logs",
+            VisibleAction::FocusConsole,
+            Useful,
+        ));
+        append_search_controls(hints, view);
+        hints.push(Hint::action("q: quit", VisibleAction::Quit, Extra));
+        return;
+    }
     hints.push(Hint::action(
         "a: Project",
         VisibleAction::ProjectActions,

@@ -248,6 +248,7 @@ impl ProjectInteraction {
         }
         let mut view = self.console.view();
         view.zoomed = self.zoomed();
+        view.combined = self.combined();
         view.profile_menu_open = self.profile_menu_available && self.profile_menu.is_open();
         view.profiles_available = self.profile_menu_available;
         view.profile_changes_pending = self.profile_changes_pending;
@@ -518,6 +519,7 @@ impl ProjectInteraction {
             VisibleAction::LifecycleRestart => {
                 KeyEvent::new(KeyCode::Char('r'), KeyModifiers::NONE)
             }
+            VisibleAction::CloseCombined => KeyEvent::new(KeyCode::Char('L'), KeyModifiers::NONE),
             VisibleAction::Zoom => KeyEvent::new(KeyCode::Char('z'), KeyModifiers::NONE),
             VisibleAction::Help => KeyEvent::new(KeyCode::Char('?'), KeyModifiers::NONE),
             VisibleAction::ProjectActions => KeyEvent::new(KeyCode::Char('a'), KeyModifiers::NONE),

@@ -65,7 +65,7 @@ fn profile_column_appears_for_pending_and_mixed_process_profiles() {
     assert_eq!(rows[0].profile.as_deref(), Some("local → cloud-dev"));
     assert_eq!(rows[1].profile.as_deref(), Some("cloud-dev"));
     assert_eq!(
-        process_list_title(&snapshot),
+        process_list_title(&snapshot, true),
         "Processes · Profile: cloud-dev ▾ · 1 pending"
     );
 }
@@ -93,7 +93,7 @@ fn configured_base_profile_name_is_used_in_visible_profile_labels() {
     base_snapshot.selected_profile = None;
     base_snapshot.processes[0].next_profile = None;
     assert_eq!(
-        process_list_title(&base_snapshot),
+        process_list_title(&base_snapshot, true),
         "Processes · Profile: local ▾"
     );
 }
@@ -114,7 +114,7 @@ fn profile_column_hides_when_global_profile_describes_every_process() {
 
     assert_eq!(process_rows(&snapshot, 0)[0].profile, None);
     assert_eq!(
-        process_list_title(&snapshot),
+        process_list_title(&snapshot, true),
         "Processes · Profile: local ▾"
     );
 }

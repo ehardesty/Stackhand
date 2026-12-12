@@ -81,6 +81,7 @@ impl ConsoleScrollbar {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ConsoleViewState {
     pub zoomed: bool,
+    pub combined: bool,
     pub mode: ConsoleViewMode,
     pub following: bool,
     pub warning: Option<ConsoleWarning>,
@@ -105,6 +106,7 @@ impl Default for ConsoleViewState {
     fn default() -> Self {
         Self {
             zoomed: false,
+            combined: false,
             mode: ConsoleViewMode::ProcessList,
             following: true,
             warning: None,
@@ -399,7 +401,7 @@ pub(crate) fn render_project_with_search(
         mouse_tracking,
         console.logs_prompt,
     );
-    if let Some(trigger) = profile_trigger {
+    if let Some(trigger) = profile_trigger.filter(|_| !view.combined) {
         profile_menu.render(frame, trigger, area);
     }
     // A pipe console has no terminal cursor. Console focus shows the child

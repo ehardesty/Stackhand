@@ -100,7 +100,7 @@ pub(super) fn profile_changes_pending(snapshot: &ProjectSnapshot) -> bool {
     })
 }
 
-pub(super) fn process_list_title(snapshot: &ProjectSnapshot) -> String {
+pub(super) fn process_list_title(snapshot: &ProjectSnapshot, interactive: bool) -> String {
     if snapshot.available_profiles.is_empty() {
         return "Processes".to_string();
     }
@@ -116,10 +116,11 @@ pub(super) fn process_list_title(snapshot: &ProjectSnapshot) -> String {
                 && process.current_profile.as_deref() != process.next_profile.as_deref()
         })
         .count();
+    let arrow = if interactive { " ▾" } else { "" };
     if pending == 0 {
-        format!("Processes · Profile: {selected} ▾")
+        format!("Processes · Profile: {selected}{arrow}")
     } else {
-        format!("Processes · Profile: {selected} ▾ · {pending} pending")
+        format!("Processes · Profile: {selected}{arrow} · {pending} pending")
     }
 }
 

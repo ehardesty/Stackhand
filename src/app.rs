@@ -292,7 +292,7 @@ fn run_event_loop(
             // The sequence is selection-independent; the frame borrows a copy
             // while the table state is mutably borrowed.
             let process_list = interaction.process_list().to_vec();
-            let mut list_title = process_list_title(&snapshot);
+            let mut list_title = process_list_title(&snapshot, !interaction.combined());
             if project.duplicate {
                 list_title.insert_str(0, "⚠ Duplicate Project session · ");
             }
