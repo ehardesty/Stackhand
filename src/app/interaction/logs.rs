@@ -152,13 +152,18 @@ impl ProjectInteraction {
             self.console.focus_console(None);
             return true;
         }
-        if !matches!(pane, SelectedPane::Logs(_)) {
-            return false;
-        }
-        let logs = &mut self.logs[self.selected];
         let KeyCode::Char(c) = key.code else {
             return false;
         };
+        if !matches!(pane, SelectedPane::Logs(_)) {
+            if matches!(c, 'o' | 'C' | 'w' | 't' | '[' | ']' | 'b' | '\'' | '"') {
+                self.console.clear_warning();
+                self.notice = Some(format!("{c} · press l to show Logs first"));
+                return true;
+            }
+            return false;
+        }
+        let logs = &mut self.logs[self.selected];
         match c {
             'o' => {
                 if self.export.is_some() {
@@ -245,6 +250,8 @@ impl ProjectInteraction {
                 if let Some(target) = target {
                     logs.jump(target);
                     self.reading.jump = Some(target);
+                    // Resolve the new viewport before another queued jump.
+                    self.reading.revision += 1;
                 } else {
                     self.notice = Some("No further matching lines in this view".into());
                 }

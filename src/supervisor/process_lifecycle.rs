@@ -449,7 +449,7 @@ impl ProcessLifecycle {
             return Some((self.process_id, run_id));
         }
         if self.current_run.is_none() && self.desired == DesiredState::Running {
-            // Explicitly stopping a settled failure opts out of Retry failed.
+            // Stopping a failed Service also cancels any scheduled retry.
             // Its full diagnostic stays in recent Runs.
             self.failure = None;
             self.awaiting_manual_restart = false;

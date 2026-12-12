@@ -148,9 +148,20 @@ impl ProjectInteraction {
                 .push("  Esc/Tab/Ctrl-A  Return to Process list for Project commands".into());
             d.lines.push("  j/k or ↓/↑    Scroll one row".into());
         }
+        if !self.combined() {
+            d.lines
+                .push("  Space / L     Mark in list / open Combined Logs".into());
+        }
+        if self.console.view().pane == ConsolePaneKind::Terminal {
+            d.lines.push(
+                "Logs · press l to show Logs before using these keys"
+                    .bold()
+                    .into(),
+            );
+        } else {
+            d.lines.push("Logs".bold().into());
+        }
         d.lines.extend([
-            "Output".bold().into(),
-            "  Space / L     Mark in list / toggle Combined Logs".into(),
             "  [ / ] / C     Previous / next Run start / latest Run only".into(),
             "  b / ' / \"     Bookmark line / next / previous bookmark".into(),
             "  t / w         Toggle timestamps / soft wrapping".into(),

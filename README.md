@@ -307,9 +307,13 @@ Press `a` in the Process list, choose with arrows or `j`/`k`, and press
 - **Restart active Services** replaces enabled starting and running Services.
   Waiting Processes and scheduled automatic retries keep their existing gates.
 - **Retry failed** retries inactive failures, including failed One-shots.
+  Stopping a failed Service, even during retry backoff, opts it out.
+  Its recent Runs remain available in Details.
 
 Start, restart and retry honor the selected Profile and may start required
-Dependencies. Completed One-shots stay done. Use `r` on one to rerun it.
+Dependencies. The confirmation shows a live preview. Stackhand applies the
+action to eligible Processes when the Supervisor receives it.
+Completed One-shots stay done. Use `r` on one to rerun it.
 These actions use the loaded configuration. Restart Stackhand to reread files.
 
 ### Reading Project health

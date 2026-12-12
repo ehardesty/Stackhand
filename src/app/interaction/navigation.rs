@@ -149,7 +149,7 @@ impl ProjectInteraction {
                     .modifiers
                     .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT)
                     && !c.is_control()
-                    && query.len() < 256 =>
+                    && query.len() + c.len_utf8() <= 256 =>
             {
                 query.push(c);
                 *cursor = 0;

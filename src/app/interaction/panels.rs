@@ -125,8 +125,11 @@ impl ProjectInteraction {
             if let Panel::Confirm(_, top) = self.panel {
                 dialog.top = top;
             }
-            dialog.title = format!("{title}? · {} targets", names.len());
+            dialog.title = format!("{title}? · {} affected now", names.len());
             dialog.lines.push(description.into());
+            dialog
+                .lines
+                .push("Applies to all eligible Processes at execution time.".into());
             dialog
                 .lines
                 .extend(names.iter().map(|name| format!("  {name}").into()));
@@ -154,6 +157,16 @@ impl ProjectInteraction {
     pub(super) fn panel_input(&mut self, event: &Event, repeats: usize) -> Option<InputResult> {
         if matches!(self.panel, Panel::Closed) {
             return None;
+        }
+        if let (Panel::Find(query, cursor), Event::Paste(text)) = (&mut self.panel, event) {
+            for c in text.chars().filter(|c| !c.is_control()) {
+                if query.len() + c.len_utf8() > 256 {
+                    break;
+                }
+                query.push(c);
+            }
+            *cursor = 0;
+            return Some(InputResult::Changed);
         }
         let Event::Key(key) = event else {
             return Some(InputResult::Ignored);

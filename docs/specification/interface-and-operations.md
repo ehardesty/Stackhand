@@ -365,7 +365,7 @@ Later Runs use the configured Dependency gates again.
 
 ### 27.2 Stop all
 
-Stop-all suppresses automatic restarts for the action and drives desired state to stopped. Stopping a settled Service that still wants to run removes it from Retry failed. Its Run history remains available. The user may later start Processes again within the same session.
+Stop-all suppresses automatic restarts for the action and drives desired state to stopped. Stopping a failed Service that still wants to run removes it from Retry failed, including during automatic restart backoff. Its Run history remains available. The user may later start Processes again within the same session.
 
 ### 27.3 Restart active Services and Retry failed
 
