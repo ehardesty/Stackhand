@@ -11,13 +11,28 @@ use serde_yaml::Value;
 
 use super::readiness::ReadinessFile;
 
+#[derive(Deserialize)]
+#[serde(
+    untagged,
+    deny_unknown_fields,
+    expecting = "an environment file path or {path: file, optional: true}"
+)]
+pub(super) enum EnvFileEntry {
+    Required(String),
+    Detailed {
+        path: String,
+        #[serde(default)]
+        optional: bool,
+    },
+}
+
 #[allow(dead_code)]
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct ConfigFile {
     pub(super) version: u64,
     pub(super) base_profile_name: Option<String>,
-    pub(super) env_files: Option<Vec<String>>,
+    pub(super) env_files: Option<Vec<EnvFileEntry>>,
     pub(super) profiles: Option<BTreeMap<String, ProjectProfileFile>>,
     #[serde(default)]
     pub(super) groups: GroupCollection,
@@ -29,7 +44,7 @@ pub(super) struct ConfigFile {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct ProjectProfileFile {
-    pub(super) env_files: Option<Vec<String>>,
+    pub(super) env_files: Option<Vec<EnvFileEntry>>,
 }
 
 /// Deserialize one name-keyed YAML mapping into `(name, value)` entries in
@@ -182,7 +197,7 @@ pub(super) struct ProcessFile {
     pub(super) enabled: Option<bool>,
     pub(super) autostart: Option<bool>,
     pub(super) cwd: Option<String>,
-    pub(super) env_files: Option<Vec<String>>,
+    pub(super) env_files: Option<Vec<EnvFileEntry>>,
     pub(super) environment: Option<std::collections::BTreeMap<String, Option<String>>>,
     pub(super) terminal: Option<TerminalFile>,
     pub(super) success_exit_codes: Option<Vec<i32>>,

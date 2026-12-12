@@ -26,7 +26,7 @@ fn environment_files(
         directory,
         &file_names
             .iter()
-            .map(|name| (*name).to_string())
+            .map(|name| EnvFileEntry::Required((*name).to_string()))
             .collect::<Vec<_>>(),
         "Project",
     )
@@ -448,4 +448,49 @@ processes:
     );
 
     fs::remove_dir_all(directory).ok();
+}
+
+#[test]
+fn optional_files_keep_layer_order_and_only_skip_missing_files() {
+    let dir = unique_directory("optional");
+    let base = dir.join("stackhand.yaml");
+    fs::write(dir.join("common"), "MODE=base\n").unwrap();
+    fs::write(
+        &base,
+        r#"
+version: 1
+env_files: [common, {path: absent, optional: true}]
+processes:
+  api:
+    command: [echo]
+    profiles:
+      work:
+        env_files: [{path: work, optional: true}]
+"#,
+    )
+    .unwrap();
+    let resolve_mode = || {
+        let request = ResolutionRequest::explicit_with_profile(&base, Some("work".into()));
+        resolve(request).map(|project| project.project().processes()[0].env.clone())
+    };
+    assert_eq!(resolve_mode().unwrap(), [("MODE".into(), "base".into())]);
+    fs::write(dir.join("work"), "MODE=custom\n").unwrap();
+    assert_eq!(resolve_mode().unwrap(), [("MODE".into(), "custom".into())]);
+    fs::write(dir.join("work"), "MODE=custom\nbad assignment").unwrap();
+    assert!(resolve_mode().unwrap_err().to_string().contains("line 2"));
+    fs::remove_file(dir.join("work")).unwrap();
+    fs::create_dir(dir.join("work")).unwrap();
+    assert!(
+        resolve_mode()
+            .unwrap_err()
+            .to_string()
+            .contains("could not read")
+    );
+    fs::write(
+        &base,
+        "version: 1\nenv_files: [{path: common, optinal: true}]\nprocesses: {}",
+    )
+    .unwrap();
+    assert!(load(&base).unwrap_err().to_string().contains("env_files"));
+    fs::remove_dir_all(dir).unwrap();
 }

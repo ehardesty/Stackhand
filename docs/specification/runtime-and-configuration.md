@@ -493,11 +493,13 @@ Support one or more files at the Project or Process level:
 ```yaml
 env_files:
   - .env
-  - .env.local
+  - {path: .env.local, optional: true}
 ```
 
-Relative paths use the base Project directory. Missing files and invalid UTF-8
-are errors before startup. A future object form may mark a file optional.
+Relative paths use the base Project directory. A string path is required.
+An object accepts a path and a boolean flag named `optional`, defaulting to
+false. Only a missing optional file is skipped. Read failures, invalid UTF-8
+and malformed assignments are errors before startup.
 
 Each non-blank, non-comment line is one literal assignment:
 

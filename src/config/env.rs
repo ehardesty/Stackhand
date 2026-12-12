@@ -5,25 +5,35 @@ use std::path::Path;
 use serde_yaml::Value;
 
 use super::ConfigError;
-use super::file::ProcessFile;
+use super::file::{EnvFileEntry, ProcessFile};
 use super::paths::resolve;
 
 /// Load ordered literal environment files for one configuration owner.
 /// Later entries replace earlier entries, including entries in the same file.
 pub(super) fn load_files(
     base_dir: &Path,
-    files: &[String],
+    files: &[EnvFileEntry],
     owner: &str,
 ) -> Result<BTreeMap<String, String>, ConfigError> {
     let mut values = BTreeMap::new();
-    for configured in files {
+    for entry in files {
+        let (configured, optional) = match entry {
+            EnvFileEntry::Required(path) => (path, false),
+            EnvFileEntry::Detailed { path, optional } => (path, *optional),
+        };
         let path = resolve(base_dir, Path::new(configured));
-        let bytes = fs::read(&path).map_err(|error| ConfigError {
-            message: format!(
-                "could not read {owner} environment file '{configured}' (resolved to '{}'): {error}",
-                path.display()
-            ),
-        })?;
+        let bytes = match fs::read(&path) {
+            Ok(bytes) => bytes,
+            Err(error) if optional && error.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(error) => {
+                return Err(ConfigError {
+                    message: format!(
+                        "could not read {owner} environment file '{configured}' (resolved to '{}'): {error}",
+                        path.display()
+                    ),
+                });
+            }
+        };
         let text = String::from_utf8(bytes).map_err(|error| ConfigError {
             message: format!(
                 "invalid UTF-8 in {owner} environment file '{configured}' (resolved to '{}') at byte {}",

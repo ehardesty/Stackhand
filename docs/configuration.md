@@ -33,7 +33,7 @@ base_profile_name: local
 
 env_files:
   - .env
-  - .env.local
+  - {path: .env.local, optional: true}
 
 profiles:
   cloud:
@@ -59,6 +59,12 @@ processes: {}
 - `settings.shell` selects the program that runs every `shell` expression. The default is `/bin/sh` with `[-c]`.
 - `settings.port_discovery` shows listening TCP ports for each Process. The default is `false`.
 - `processes` can be empty.
+
+Every `env_files` list accepts a required path or a mapping with `path` and
+an optional boolean `optional` (default `false`). Only a missing optional file
+is skipped, including a dangling symlink. A directory at that path, malformed
+assignment or invalid UTF-8 still fails validation. Restart Stackhand to pick
+up a file created after launch. Keep required isolation settings in required files.
 
 ## Output history
 
@@ -169,7 +175,7 @@ A PTY accepts keyboard input while its console has focus. Set
 | `enabled` | Boolean | `true` |
 | `autostart` | Boolean | `true` |
 | `cwd` | Directory path | Project directory |
-| `env_files` | List of paths | Empty |
+| `env_files` | Paths or `{path, optional}` mappings | Empty |
 | `environment` | String values or `null` | Empty |
 | `terminal.mode` | `pty`, `pipe` | `pty` |
 | `terminal.input` | `disabled`, `focused` | `focused` for PTY; `disabled` for pipe |
