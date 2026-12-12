@@ -36,7 +36,7 @@ pub(super) enum Panel {
     Closed,
     Help(usize),
     Actions(usize),
-    Confirm(ProjectAction),
+    Confirm(ProjectAction, usize),
 }
 
 impl ProjectInteraction {
@@ -51,23 +51,36 @@ impl ProjectInteraction {
             }
             Panel::Help(top) => return Some(self.help(&snapshot.processes[self.selected], top)),
             Panel::Actions(n) => (n, false),
-            Panel::Confirm(action) => (ACTIONS.iter().position(|(a, _, _)| *a == action)?, true),
+            Panel::Confirm(action, _) => (ACTIONS.iter().position(|(a, _, _)| *a == action)?, true),
         };
         let (action, title, description) = ACTIONS[slot];
+        let scheduled = action.scheduled(&snapshot.processes);
         let names = snapshot
             .processes
             .iter()
-            .filter(|p| action.targets(p))
-            .map(|p| p.name.as_str())
+            .zip(scheduled)
+            .filter_map(|(p, included)| {
+                if !included {
+                    return None;
+                }
+                if action.targets(p) {
+                    return Some(p.name.clone());
+                }
+                (p.current_run.is_none() || p.lifecycle == Lifecycle::Stopping)
+                    .then(|| format!("{} (Dependency)", p.name))
+            })
             .collect::<Vec<_>>();
         let mut dialog = Dialog::default();
         if confirm {
+            if let Panel::Confirm(_, top) = self.panel {
+                dialog.top = top;
+            }
             dialog.title = format!("{title}? · {} targets", names.len());
             dialog.lines.push(description.into());
             dialog
                 .lines
                 .extend(names.iter().map(|name| format!("  {name}").into()));
-            dialog.hint = "y confirm · n/Esc cancel".into();
+            dialog.hint = "y confirm · n/Esc cancel · ↑↓ scroll".into();
         } else {
             dialog.title = "Project actions".into();
             dialog.lines.extend(
@@ -81,14 +94,14 @@ impl ProjectInteraction {
             dialog.lines.push(if names.is_empty() {
                 "No eligible Processes".into()
             } else {
-                format!("Targets · {}", names.join(", ")).into()
+                format!("{} targets · {}", names.len(), names.join(", ")).into()
             });
             dialog.hint = "↑↓ choose · Enter select · Esc close".into();
         }
         Some(dialog)
     }
 
-    pub(super) fn panel_input(&mut self, event: &Event) -> Option<InputResult> {
+    pub(super) fn panel_input(&mut self, event: &Event, repeats: usize) -> Option<InputResult> {
         if matches!(self.panel, Panel::Closed) {
             return None;
         }
@@ -119,17 +132,17 @@ impl ProjectInteraction {
             }
             Panel::Actions(n) => match code {
                 KeyCode::Char('j') | KeyCode::Down => {
-                    *n = (*n + 1) % ACTIONS.len();
+                    *n = (*n + repeats) % ACTIONS.len();
                     return Some(InputResult::Changed);
                 }
                 KeyCode::Char('k') | KeyCode::Up => {
-                    *n = (*n + ACTIONS.len() - 1) % ACTIONS.len();
+                    *n = (*n + ACTIONS.len() - repeats % ACTIONS.len()) % ACTIONS.len();
                     return Some(InputResult::Changed);
                 }
                 KeyCode::Enter => {
                     let action = ACTIONS[*n].0;
                     if matches!(action, StopAll | RestartActive | StartAll | RetryFailed) {
-                        self.panel = Panel::Confirm(action);
+                        self.panel = Panel::Confirm(action, 0);
                         return Some(InputResult::Changed);
                     }
                     Some(action)
@@ -137,10 +150,13 @@ impl ProjectInteraction {
                 KeyCode::Esc | KeyCode::Char('q' | 'a') => None,
                 _ => return Some(InputResult::Ignored),
             },
-            Panel::Confirm(action) => match code {
+            Panel::Confirm(action, top) => match code {
                 KeyCode::Char('y') => Some(*action),
                 KeyCode::Esc | KeyCode::Char('q' | 'n') => None,
-                _ => return Some(InputResult::Ignored),
+                _ => {
+                    scroll(top, code, 10);
+                    return Some(InputResult::Changed);
+                }
             },
         };
         self.panel = Panel::Closed;

@@ -307,7 +307,7 @@ impl ProjectInteraction {
         if matches!(event,Event::Key(k) if k.kind==KeyEventKind::Press) {
             self.notice = None;
         }
-        if let Some(result) = self.panel_input(&event) {
+        if let Some(result) = self.panel_input(&event, repeats) {
             return result;
         }
         if let Event::Key(key) = event

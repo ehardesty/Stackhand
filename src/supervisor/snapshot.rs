@@ -143,9 +143,17 @@ pub struct RestartBudgetStatus {
     pub exhausted: bool,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DependencyStatus {
+    pub index: usize,
+    pub condition: crate::model::DependencyCondition,
+    pub satisfied: bool,
+}
+
 /// The immutable lifecycle and diagnostic view of one Process.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ProcessSnapshot {
+    pub dependencies: Vec<DependencyStatus>,
     /// The stable identity of this Process for the Supervisor session.
     /// Callers use this value instead of reconstructing it from Project order.
     pub process_id: ProcessId,

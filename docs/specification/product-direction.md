@@ -413,7 +413,8 @@ The user can:
 - Start Default;
 - Start All;
 - stop all;
-- restart all running services;
+- Restart active Services (starting or running)
+- Retry failed (settled failures)
 - cycle the Project Profile for future Runs;
 - apply pending profile changes to affected active Processes;
 - zoom the console;

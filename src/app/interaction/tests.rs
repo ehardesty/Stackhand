@@ -8,6 +8,7 @@ use crate::supervisor::{
 
 fn process(name: &str, kind: crate::model::ProcessKind, process_id: u32) -> ProcessSnapshot {
     ProcessSnapshot {
+        dependencies: vec![],
         process_id: ProcessId::new(process_id),
         name: name.to_string(),
         group: None,

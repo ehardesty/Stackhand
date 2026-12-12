@@ -154,6 +154,7 @@ fn process_list_rows_place_named_and_other_group_headings() {
 
 fn projection_process() -> crate::supervisor::ProcessSnapshot {
     crate::supervisor::ProcessSnapshot {
+        dependencies: vec![],
         process_id: crate::supervisor::ProcessId::new(1),
         name: "api".to_string(),
         group: None,

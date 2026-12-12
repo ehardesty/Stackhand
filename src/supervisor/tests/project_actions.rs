@@ -65,3 +65,23 @@ fn restart_active_waits_for_the_replacement_dependency_and_skips_manual_stops() 
     assert_eq!(h.process("api").current_run, Some(2));
     assert_eq!(h.process("worker").current_run, None);
 }
+
+#[test]
+fn start_default_during_stop_recovers_a_slow_non_autostart_prerequisite() {
+    let mut api = depending_on("api", &["db"]);
+    api.autostart = Autostart::Yes;
+    let db = simple("db", ProcessKind::Service, Enabled::Yes, Autostart::No);
+    let mut h = Harness::new(EffectiveProject::new(vec![api, db]).unwrap());
+    h.report_spawns();
+    h.runtime.set_hold_stops(true);
+    h.command(Command::Project(StartDefault));
+    h.command(Command::Project(StopAll));
+    h.event(stopped("api", 1));
+    h.command(Command::Project(StartDefault));
+    assert_eq!(h.process("api").lifecycle, Lifecycle::Waiting);
+    assert_eq!(h.process("db").current_run, Some(1));
+    h.event(stopped("db", 1));
+    h.drain();
+    assert_eq!(h.process("db").current_run, Some(2));
+    assert_eq!(h.process("api").current_run, Some(2));
+}

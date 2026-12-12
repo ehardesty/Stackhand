@@ -448,6 +448,11 @@ impl ProcessLifecycle {
             self.lifecycle = Lifecycle::Stopping;
             return Some((self.process_id, run_id));
         }
+        if self.current_run.is_none() && self.desired == DesiredState::Running {
+            // Explicitly stopping a settled failure opts out of Retry failed.
+            // Its full diagnostic stays in recent Runs.
+            self.failure = None;
+        }
         if self.restart_backoff.is_some() {
             self.clear_restart_state();
             self.desired = DesiredState::Stopped;

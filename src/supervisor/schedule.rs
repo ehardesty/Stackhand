@@ -171,7 +171,7 @@ impl Core {
         None
     }
 
-    fn condition_satisfied(&self, index: usize, condition: DependencyCondition) -> bool {
+    pub(super) fn condition_satisfied(&self, index: usize, condition: DependencyCondition) -> bool {
         match condition {
             DependencyCondition::Started => self.started_condition_satisfied(index),
             DependencyCondition::Ready => self.ready_condition_satisfied(index),

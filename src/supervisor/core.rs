@@ -434,6 +434,15 @@ impl Core {
             .zip(&self.lifecycles)
             .enumerate()
             .map(|(index, (spec, entry))| ProcessSnapshot {
+                dependencies: self
+                    .project
+                    .resolved_dependencies(index)
+                    .map(|(i, d)| super::DependencyStatus {
+                        index: i,
+                        condition: d.condition,
+                        satisfied: self.is_enabled(i) && self.condition_satisfied(i, d.condition),
+                    })
+                    .collect(),
                 process_id: entry.process_id,
                 name: spec.name.clone(),
                 group: self.project.process_group(index).map(str::to_owned),

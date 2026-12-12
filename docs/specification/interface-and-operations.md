@@ -319,9 +319,10 @@ A full historical database is not required.
 The product supports:
 
 - Start Default: start enabled autostart Processes and their Dependencies;
-- Start All: start every enabled Process;
+- Start All includes optional enabled Processes and preserves completed One-shots
 - stop all;
-- restart all currently running services;
+- Restart active Services (starting or running)
+- Retry failed (settled failures)
 - cycle the Project Profile for future Runs;
 - apply pending profile changes to affected active Processes;
 - start selected;
@@ -344,7 +345,7 @@ Later Runs use the configured Dependency gates again.
 
 Stop-all suppresses automatic restarts for the action and drives desired state to stopped. The user may later start processes again within the same session.
 
-### 27.3 Restart all
+### 27.3 Restart active Services and Retry failed
 
 Restart active Services replaces enabled starting and running Services.
 Required Dependencies may start. Pending automatic delays remain in force.

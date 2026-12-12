@@ -60,9 +60,9 @@ pub use core::{
 };
 pub use shutdown::{ProcessShutdownFailure, ProjectShutdownSnapshot};
 pub use snapshot::{
-    LivenessCheckKind, LivenessChildStatus, LivenessStatus, ProcessSnapshot, ProjectSnapshot,
-    ReadinessCheckKind, ReadinessChildStatus, ReadinessStatus, RestartBackoffStatus,
-    RestartBudgetStatus,
+    DependencyStatus, LivenessCheckKind, LivenessChildStatus, LivenessStatus, ProcessSnapshot,
+    ProjectSnapshot, ReadinessCheckKind, ReadinessChildStatus, ReadinessStatus,
+    RestartBackoffStatus, RestartBudgetStatus,
 };
 // The data-plane retained-output view is built alongside the Supervisor, so
 // its public types are reachable through this entry point.

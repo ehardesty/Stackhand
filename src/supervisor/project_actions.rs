@@ -13,6 +13,30 @@ pub enum ProjectAction {
 }
 
 impl ProjectAction {
+    /// Direct targets plus the transitive prerequisites of the selected Profile.
+    pub(crate) fn scheduled(self, processes: &[ProcessSnapshot]) -> Vec<bool> {
+        let mut included = vec![false; processes.len()];
+        let mut pending = processes
+            .iter()
+            .enumerate()
+            .filter_map(|(i, p)| self.targets(p).then_some(i))
+            .collect::<Vec<_>>();
+        while let Some(i) = pending.pop() {
+            let p = &processes[i];
+            if included[i] {
+                continue;
+            }
+            if self != Self::StopAll {
+                if !p.enabled || p.lifecycle == Lifecycle::Done {
+                    continue;
+                }
+                pending.extend(p.dependencies.iter().map(|d| d.index));
+            }
+            included[i] = true;
+        }
+        included
+    }
+
     pub(crate) fn targets(self, p: &ProcessSnapshot) -> bool {
         use Lifecycle::*;
         match self {
@@ -20,8 +44,10 @@ impl ProjectAction {
             _ if !p.enabled => false,
             Self::StartDefault | Self::StartAll => {
                 (self == Self::StartAll || p.autostart)
-                    && p.current_run.is_none()
-                    && matches!(p.lifecycle, Idle | Stopped | Waiting)
+                    && (matches!(p.lifecycle, Idle | Stopped | Waiting)
+                        || (p.lifecycle == Stopping
+                            && p.desired == DesiredState::Stopped
+                            && p.failure.is_none()))
             }
             Self::RestartActive => {
                 p.kind == ProcessKind::Service
@@ -47,47 +73,25 @@ impl Core {
             return;
         }
         let snapshot = self.snapshot();
-        let mut targets = vec![false; self.lifecycles.len()];
-        let mut pending = Vec::new();
+        let scheduled = action.scheduled(&snapshot.processes);
         for (i, p) in snapshot.processes.iter().enumerate() {
-            if action.targets(p) {
-                targets[i] = true;
-                pending.push(i);
-            }
-        }
-        // A completed One-shot still satisfies its gate. Repeating a setup
-        // command with side effects requires an explicit single rerun.
-        let mut visited = vec![false; targets.len()];
-        while let Some(i) = pending.pop() {
-            let p = &snapshot.processes[i];
-            if visited[i] || !p.enabled || p.lifecycle == Lifecycle::Done {
+            if !scheduled[i] {
                 continue;
             }
-            visited[i] = true;
-            if !targets[i]
-                && !matches!(
-                    p.lifecycle,
-                    Lifecycle::Idle | Lifecycle::Stopped | Lifecycle::Waiting
-                )
-            {
-                continue;
-            }
-            pending.extend(
-                self.project
-                    .resolved_dependencies(i)
-                    .map(|(index, _)| index),
-            );
-            if action == ProjectAction::RestartActive && targets[i] {
+            let target = action.targets(p);
+            if action == ProjectAction::RestartActive && target {
                 self.prepare_replacement(i, RunTrigger::Restart);
             } else {
-                let trigger = if targets[i] {
+                let trigger = if target {
                     RunTrigger::Manual
                 } else {
                     RunTrigger::Dependency
                 };
                 let entry = &mut self.lifecycles[i];
                 // A new explicit request can release an exhausted dependency.
-                if p.failure.is_some() || targets[i] {
+                if p.current_run.is_none()
+                    && (target || (p.failure.is_some() && p.lifecycle == Lifecycle::Stopped))
+                {
                     entry.prepare_start_request(RunTrigger::Manual);
                 }
                 entry.require_running(trigger);
