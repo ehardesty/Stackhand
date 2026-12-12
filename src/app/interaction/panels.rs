@@ -34,6 +34,7 @@ const ACTIONS: [(ProjectAction, &str, &str); 5] = [
 pub(super) enum Panel {
     #[default]
     Closed,
+    Export,
     Help(usize),
     Find(String, usize),
     Inspect {
@@ -89,6 +90,10 @@ impl ProjectInteraction {
     }
     fn build_dialog(&self, snapshot: &ProjectSnapshot) -> Option<Dialog> {
         let (slot, confirm) = match self.panel {
+            Panel::Export=>return Some(Dialog{title:"Export Logs?".into(),lines:vec![
+                "Save retained lines matching this scope and filter to a private temporary file.".into(),
+                "Logs may contain secrets. The file remains after this session.".into(),
+            ],hint:"y save · n/Esc cancel".into(),..Default::default()}),
             Panel::Closed | Panel::Inspect { .. } => return None,
             Panel::Find(ref query, n) => return Some(self.nav.dialog(query, n)),
             Panel::Help(top) => return Some(self.help(&snapshot.processes[self.selected], top)),
@@ -164,6 +169,10 @@ impl ProjectInteraction {
             .map_or(12, |a| a.height.min(36).saturating_sub(3).max(1) as usize);
         let limit = self.scroll_limit.unwrap_or(usize::MAX);
         let selected = match &mut self.panel {
+            Panel::Export => match code {
+                KeyCode::Esc | KeyCode::Char('q' | 'n') => None,
+                _ => return Some(InputResult::Ignored),
+            },
             Panel::Closed => return None,
             Panel::Inspect { .. } => return Some(self.inspect_key(code, page, limit)),
             Panel::Find(..) => return Some(self.find_input(key)),

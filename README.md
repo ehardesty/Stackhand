@@ -252,6 +252,34 @@ Use these keys while the Process list has focus:
 configuration or later Runs. Selecting a new Project Profile does not change
 active Processes until you apply the change with `R`.
 
+### Working with Logs
+
+Press Space in the Process list to mark or unmark a Process. `L` opens
+Combined Logs for the marked Processes, or the selection when no marks
+are set. `L` or Escape closes this view. Selecting another Process also
+returns to individual output. Combined Logs have their own search and
+filter. Close the view before using lifecycle commands.
+
+Lines are ordered by when Stackhand first observed them. Search and filter
+match the output text and ignore Process names, stream labels and timestamps.
+Combined Logs show the newest 16,384 records that fit in 4 MiB, with a
+history notice when older records are omitted. Individual histories retain
+their configured limits.
+
+| Logs key | Action |
+| --- | --- |
+| `[` / `]` | Jump to the previous or next retained Run start. |
+| `C` | Toggle the latest Run only, independently for each member. |
+| `b` | Toggle a bookmark at the active match, jump target or first visible line. |
+| `'` / `"` | Go to the next or previous visible bookmark. |
+| `t` | Toggle timestamps. |
+| `o` | Confirm with `y` to save all retained lines in this scope and filter. |
+
+Up to 256 bookmarks follow their source lines across views and expire with
+history. Export includes markers and may contain secrets. Stackhand creates
+a new owner-only file in the system temporary directory and shows its path
+in the header. The file remains after exit.
+
 ### Inspecting a Process
 
 Press `i` and scroll with arrows, `j`/`k` or page keys. `Tab` cycles through

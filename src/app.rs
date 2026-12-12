@@ -199,8 +199,7 @@ fn run_event_loop(
     // The selected idle Logs view reuses its immutable retained snapshot.
     // Wheel input changes only view state, so it must not clone all retained
     // output. One cache avoids duplicating the Project retention budget.
-    let mut retained_view: Option<(crate::runtime::ProcessId, crate::output::RetainedOutput)> =
-        None;
+    let mut retained_view = crate::output::ScopeCache::default();
     let mut last_project_snapshot: Option<ProjectSnapshot> = None;
     let mut dirty = true;
 
@@ -247,19 +246,7 @@ fn run_event_loop(
         let output = outputs
             .for_process_id(selected_process.process_id)
             .expect("the Logs registry covers every configured Process");
-        let known_generation = retained_view
-            .as_ref()
-            .filter(|(process_id, _)| *process_id == selected_process.process_id)
-            .map(|(_, retained)| retained.generation);
-        if (interaction.needs_logs(selected_process) || known_generation.is_none())
-            && let Some(changed) = output.snapshot_if_changed(known_generation)
-        {
-            retained_view = Some((selected_process.process_id, changed));
-        }
-        let retained = &retained_view
-            .as_ref()
-            .expect("the first Logs snapshot is always returned")
-            .1;
+        let retained = interaction.snapshot(&mut retained_view, outputs, &snapshot);
         if interaction.refresh_logs(retained) {
             dirty = true;
         }
@@ -310,6 +297,9 @@ fn run_event_loop(
                 list_title.insert_str(0, "⚠ Duplicate Project session · ");
             }
             let mut header = selected_header(&snapshot.processes[selected], snapshot.now_ms);
+            if let Some(combined) = interaction.log_header(&snapshot) {
+                header = combined;
+            }
             if interaction.zoomed() {
                 let count = rows
                     .iter()
@@ -422,6 +412,7 @@ fn run_event_loop(
                 continue;
             }
             let zoomed = interaction.zoomed();
+            let revision = interaction.log_revision();
             match interaction.route_input(
                 input_event,
                 repeats,
@@ -456,7 +447,10 @@ fn run_event_loop(
                 break;
             }
             // Reconcile the pane before routing the next key of a fast jump.
-            if selected != interaction.selected() || interaction.selection_pending() {
+            if revision != interaction.log_revision()
+                || selected != interaction.selected()
+                || interaction.selection_pending()
+            {
                 break;
             }
         }

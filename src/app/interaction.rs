@@ -61,6 +61,8 @@ pub(crate) struct ProjectUpdate {
 pub(crate) struct ProjectInteraction {
     console: ConsoleInteraction,
     panel: Panel,
+    reading: logs::Reading,
+    export: Option<export::Completion>,
     scroll_limit: Option<usize>,
     nav: navigation::Navigation,
     pub(super) inspection: crate::config::Inspection,
@@ -122,7 +124,7 @@ impl ProjectInteraction {
         &mut self,
         copy: impl FnMut(String) -> crate::host::clipboard::CopyOutcome,
     ) -> bool {
-        self.console.poll_requests(copy)
+        self.console.poll_requests(copy) | self.poll_export()
     }
 
     pub(super) fn warn(&mut self, warning: ConsoleWarning) {
@@ -154,11 +156,13 @@ impl ProjectInteraction {
             .console
             .apply_selection_moves(&mut self.selected, snapshot.processes.len());
         if self.nav.sync(snapshot, self.selected) {
+            self.reconcile_logs();
             self.console.clear_pane_warning();
         }
         let process = &snapshot.processes[self.selected];
         self.start_anyway_available = process.lifecycle == Lifecycle::Waiting;
-        self.terminal_available = process.terminal_mode == crate::model::TerminalMode::Pty
+        self.terminal_available = !self.combined()
+            && process.terminal_mode == crate::model::TerminalMode::Pty
             && process.current_run.is_some();
         self.input_enabled = process.input_focused;
         let mut commands = std::mem::take(&mut self.project_commands);
@@ -180,12 +184,6 @@ impl ProjectInteraction {
         ProjectUpdate { changed, commands }
     }
 
-    pub(crate) fn needs_logs(&self, process: &ProcessSnapshot) -> bool {
-        process.current_run.is_none()
-            || process.terminal_mode == crate::model::TerminalMode::Pipe
-            || self.logs[self.selected].representation(true) == OutputRepresentation::Logs
-    }
-
     pub(crate) fn refresh_logs(&mut self, output: &RetainedOutput) -> bool {
         self.logs[self.selected].refresh(output)
     }
@@ -198,7 +196,8 @@ impl ProjectInteraction {
     ) -> SelectedPane<'a> {
         let representation = self.logs[self.selected]
             .representation(process.terminal_mode == crate::model::TerminalMode::Pty);
-        if representation == OutputRepresentation::Logs
+        if self.combined()
+            || representation == OutputRepresentation::Logs
             || process.terminal_mode == crate::model::TerminalMode::Pipe
         {
             return SelectedPane::Logs(retained);
@@ -273,7 +272,13 @@ impl ProjectInteraction {
         view.logs_filtered = self.logs[self.selected].is_filtered();
         let (lines, logs_status, logs_prompt) = match pane {
             SelectedPane::Logs(_) => {
-                let frame = self.logs[self.selected].frame(retained, pane_rows);
+                let mut frame = self.logs[self.selected].frame(retained, pane_rows);
+                self.log_status(&mut frame.status);
+                for line in &mut frame.lines {
+                    line.bookmarked = line
+                        .source
+                        .is_some_and(|s| self.reading.bookmarks.contains(&s));
+                }
                 view.following = frame.following;
                 view.match_navigation = frame.match_navigation;
                 view.logs_selection = frame.has_selection;
@@ -324,6 +329,9 @@ impl ProjectInteraction {
         {
             self.notice = None;
         }
+        if let Some(result) = self.export_key(&event, retained) {
+            return result;
+        }
         if let Some(result) = self.panel_input(&event, repeats) {
             return result;
         }
@@ -352,7 +360,7 @@ impl ProjectInteraction {
             return self.route_profile_menu_key(key);
         }
         if let Event::Key(key) = event {
-            if self.shortcut(key, process, pane) {
+            if self.log_shortcut(key, pane, retained) || self.shortcut(key, process, pane) {
                 return InputResult::Changed;
             }
             if key.kind == KeyEventKind::Press
@@ -651,6 +659,8 @@ mod tests;
 mod mouse;
 mod panels;
 use panels::Panel;
+mod export;
 mod help;
 mod inspector;
+mod logs;
 mod navigation;

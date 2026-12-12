@@ -14,6 +14,9 @@ pub(super) struct Navigation {
     pub zoomed: bool,
 }
 impl Navigation {
+    pub(super) fn name(&self, i: usize) -> &str {
+        &self.names[i]
+    }
     pub(super) fn sync(&mut self, s: &ProjectSnapshot, selected: usize) -> bool {
         if self.names.len() != s.processes.len() {
             self.names = s.processes.iter().map(|p| p.name.clone()).collect();
@@ -90,7 +93,9 @@ impl ProjectInteraction {
     }
     pub(in crate::app) fn mark_rows(&self, rows: &mut [crate::tui::ProcessRowView]) {
         for (i, row) in rows.iter_mut().enumerate() {
-            if self.nav.unseen[i] {
+            if self.reading.marked.contains(&i) {
+                row.name.insert_str(0, "✓ ");
+            } else if self.nav.unseen[i] {
                 row.name.insert_str(0, "• ");
             }
         }

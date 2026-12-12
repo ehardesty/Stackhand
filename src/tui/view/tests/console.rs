@@ -6,6 +6,7 @@ fn logs_current_match_is_visibly_distinct() {
     let mut terminal = ratatui::Terminal::new(backend).unwrap();
     let mut profile_menu = ProjectProfileMenu::default();
     let lines = [PipeLine {
+        bookmarked: false,
         text: "00:00:00.000 out: before needle after".to_string(),
         marker: false,
         source: Some((1, 0)),
@@ -196,6 +197,7 @@ fn logs_scrollbar_uses_a_reserved_right_column() {
     let mut terminal = ratatui::Terminal::new(backend).unwrap();
     let lines = (0..4)
         .map(|index| PipeLine {
+            bookmarked: false,
             text: format!("line-{index:04}"),
             marker: false,
             source: Some((index, 0)),
@@ -231,6 +233,7 @@ fn logs_scrollbar_uses_a_reserved_right_column() {
 #[test]
 fn logs_mouse_selection_is_rendered_as_selected_text() {
     let line = PipeLine {
+        bookmarked: false,
         text: "select me".to_string(),
         marker: false,
         source: Some((1, 0)),

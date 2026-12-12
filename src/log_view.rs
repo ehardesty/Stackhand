@@ -143,6 +143,9 @@ impl LogView {
     }
 
     /// A filter hides lines, including one being edited.
+    pub(crate) fn export_filter(&self) -> Option<LineFilter> {
+        LineFilter::parse(&self.filter)
+    }
     pub(crate) fn is_filtered(&self) -> bool {
         self.filtered.is_some()
     }

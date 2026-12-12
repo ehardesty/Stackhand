@@ -10,7 +10,9 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 mod filter;
+mod scope;
 mod search;
+pub(crate) use scope::ScopeCache;
 mod segments;
 mod snapshot;
 use crate::output_settings::OutputSettings;

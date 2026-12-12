@@ -137,6 +137,10 @@ When the process list is focused:
 ```text
 ↑/↓ or j/k     select process
 i              Inspect the selected Process and its launch-time sources
+Space / L      Mark Processes / toggle Combined Logs
+[ / ] / C      Previous / next Run start / latest Run only in Logs
+b / ' / "      Toggle / next / previous Logs bookmark
+t / o          Toggle timestamps / confirm filtered Logs export
 g / -          Find Process / previous selection
 e / E          Jump to next / previous problem or wait
 ?              Show shortcuts in Process-list or Logs focus and explain unavailable actions

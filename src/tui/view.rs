@@ -164,6 +164,7 @@ pub struct ProcessRowView {
 /// Run-marker identity that flattening to plain strings would lose.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PipeLine {
+    pub bookmarked: bool,
     pub text: String,
     pub marker: bool,
     /// Retained Logs source location: observation sequence and line index.
@@ -200,6 +201,15 @@ fn render_pipe_console(
     let rows: Vec<ratatui::text::Line<'_>> = tail.iter().map(styled_pipe_line).collect();
     frame.render_widget(Paragraph::new(rows), text_pane);
 
+    if pane.x > 0 {
+        for (i, line) in tail.iter().enumerate() {
+            if line.bookmarked {
+                frame.buffer_mut()[(pane.x - 1, pane.y + i as u16)]
+                    .set_symbol("◆")
+                    .set_style(TERMINAL_THEME.focus_border());
+            }
+        }
+    }
     if let Some(scrollbar) = scrollbar.filter(|_| pane.width > 1) {
         render_scrollbar(frame, scrollbar, pane);
     }

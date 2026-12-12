@@ -70,10 +70,32 @@ impl RetainedOutput {
         let (chunk, line) = self
             .chunks
             .at_line(position - usize::from(self.truncated))?;
-        formatted_line(chunk, line)
+        let mut row = formatted_line(chunk, line)?;
+        if self.chunks.hide_time {
+            row.text.drain(..13);
+            row.content_offset = row.content_offset.saturating_sub(13);
+        }
+        if let Some(name) = self
+            .chunks
+            .labels
+            .as_ref()
+            .and_then(|m| m.get(&sequence(chunk)))
+        {
+            let prefix = format!("[{name}] ");
+            row.text.insert_str(0, &prefix);
+            row.content_offset += prefix.len();
+        }
+        Some(row)
     }
 
     pub(crate) fn scope(&self) -> String {
+        if self.chunks.labels.is_some() {
+            return if self.truncated {
+                "Combined · older output expired".into()
+            } else {
+                "Combined Logs".into()
+            };
+        }
         let first = self.chunks.iter().next();
         let Some(first) = first else {
             return "no retained output".into();
@@ -126,6 +148,7 @@ impl RetainedOutput {
 
 fn history_limit_line() -> crate::tui::PipeLine {
     crate::tui::PipeLine {
+        bookmarked: false,
         text: "[history limit: older Logs output removed]".to_string(),
         marker: true,
         source: None,
@@ -144,6 +167,7 @@ fn formatted_line(chunk: &RetainedChunk, line: usize) -> Option<crate::tui::Pipe
             observed_at_ms,
             ..
         } => (line == 0).then(|| PipeLine {
+            bookmarked: false,
             text: format!("{} {label}", timestamp(*observed_at_ms)),
             marker: true,
             source: Some((*sequence, 0)),
@@ -167,6 +191,7 @@ fn formatted_line(chunk: &RetainedChunk, line: usize) -> Option<crate::tui::Pipe
             let prefix = format!("{} {label}: ", timestamp(*observed_at_ms));
             let content_offset = prefix.len();
             Some(PipeLine {
+                bookmarked: false,
                 text: format!("{prefix}{value}"),
                 marker: false,
                 source: Some((*sequence, line)),

@@ -62,6 +62,9 @@ pub struct PipeScroll {
 }
 
 impl PipeScroll {
+    pub(crate) fn visible(&self) -> &[PipeLine] {
+        &self.visible
+    }
     pub fn expired(&self) -> bool {
         self.expired
     }

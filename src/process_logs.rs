@@ -46,6 +46,34 @@ pub(crate) struct ProcessLogs {
 }
 
 impl ProcessLogs {
+    pub(crate) fn export_filter(&self) -> Option<crate::output::LineFilter> {
+        self.view.export_filter()
+    }
+    pub(crate) fn reset_page(&mut self) {
+        self.scroll = PipeScroll::default();
+        self.view.follow();
+    }
+    pub(crate) fn clear_selection(&mut self) {
+        self.scroll.clear_selection();
+    }
+    pub(crate) fn anchor(&self) -> Option<(u64, usize)> {
+        self.view
+            .current_match()
+            .map(|m| (m.sequence, m.line))
+            .filter(|s| self.visible(*s))
+            .or_else(|| self.scroll.visible().iter().find_map(|l| l.source))
+    }
+    pub(crate) fn visible(&self, s: (u64, usize)) -> bool {
+        self.scroll.visible().iter().any(|l| l.source == Some(s))
+    }
+    pub(crate) fn shows(&self, output: &RetainedOutput, s: (u64, usize)) -> bool {
+        use crate::output::LogLines;
+        self.view.shown(output).display_position(Some(s)).is_some()
+    }
+    pub(crate) fn jump(&mut self, s: (u64, usize)) {
+        self.view.follow();
+        self.scroll.show_source(s);
+    }
     pub(crate) fn representation(&self, has_terminal: bool) -> OutputRepresentation {
         self.view.representation(has_terminal)
     }

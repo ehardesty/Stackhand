@@ -72,6 +72,8 @@ struct Index {
 /// Cheap immutable Logs collection with indexed source and row lookup.
 #[derive(Clone, Default)]
 pub struct RetainedChunks {
+    pub(super) hide_time: bool,
+    pub(super) labels: Option<Arc<std::collections::HashMap<u64, Arc<str>>>>,
     pub(super) segments: VecDeque<Arc<Segment>>,
     index: Vec<Index>,
     len: usize,
@@ -245,5 +247,57 @@ impl FromIterator<RetainedChunk> for RetainedChunks {
             chunks.push(chunk);
         }
         chunks
+    }
+}
+
+impl RetainedChunks {
+    pub(super) fn retain_run(&mut self, latest: Option<u64>) {
+        self.segments.retain_mut(|seg| {
+            if seg.records.iter().all(|c| Some(c.run()) == latest) {
+                return true;
+            }
+            if !seg.records.iter().any(|c| Some(c.run()) == latest) {
+                return false;
+            }
+            *seg = Arc::new(Segment::new(
+                seg.records
+                    .iter()
+                    .filter(|c| Some(c.run()) == latest)
+                    .cloned()
+                    .collect(),
+                Default::default(),
+            ));
+            true
+        });
+        self.len = self.segments.iter().map(|s| s.records.len()).sum();
+        self.bytes = self.iter().map(retained_size).sum();
+        self.reindex_from(0);
+    }
+    pub(super) fn merged(records: &[&RetainedChunk], previous: &Self) -> Self {
+        let mut result = Self::default();
+        let mut old = previous.segments.iter().peekable();
+        let bucket = |c: &RetainedChunk| sequence(c) / SEGMENT_RECORDS as u64;
+        for group in records.chunk_by(|a, b| bucket(a) == bucket(b)) {
+            let key = bucket(group[0]);
+            while old.peek().is_some_and(|s| bucket(&s.records[0]) < key) {
+                old.next();
+            }
+            let segment = if let Some(s) = old
+                .peek()
+                .filter(|s| s.records.iter().eq(group.iter().copied()))
+            {
+                Arc::clone(s)
+            } else {
+                Arc::new(Segment::new(
+                    group.iter().copied().cloned().collect(),
+                    result.allocation.clone(),
+                ))
+            };
+            result.segments.push_back(segment);
+        }
+        result.len = records.len();
+        result.bytes = records.iter().map(|c| retained_size(c)).sum();
+        result.reindex_from(0);
+        result
     }
 }
