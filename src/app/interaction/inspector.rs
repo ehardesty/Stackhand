@@ -82,18 +82,26 @@ impl ProjectInteraction {
                 Shutdown => "Shutdown",
                 RestartLimit => "Restart limit",
             };
-            lines.push(format!("{kind} · {}", f.detail).into());
+            lines.push(format!("{kind} · {}", f.detail).red().bold().into());
         }
         if let Some(reason) = &p.blocked_reason {
-            lines.push(format!("Waiting for {reason}").into());
-        }
-        if let Some(r) = &p.readiness {
             lines.push(
                 format!(
-                    "Readiness · {} {:?} · {} attempts · {} elapsed",
+                    "Waiting for {}",
+                    reason.replacen(": completed_successfully", ": successful completion", 1)
+                )
+                .yellow()
+                .into(),
+            );
+        }
+        if let Some(r) = &p.readiness {
+            lines.push(Line::default());
+            lines.push(
+                format!(
+                    "Readiness · {} {:?} · {} · {} elapsed",
                     r.kind.label(),
                     r.state,
-                    r.attempts,
+                    attempts(r.attempts),
                     format_age(r.startup_elapsed_ms)
                 )
                 .bold()
@@ -110,10 +118,10 @@ impl ProjectInteraction {
         if let Some(r) = &p.liveness {
             lines.push(
                 format!(
-                    "Liveness · {} {:?} · {} attempts · {} elapsed",
+                    "Liveness · {} {:?} · {} · {} elapsed",
                     r.kind.label(),
                     r.state,
-                    r.attempts,
+                    attempts(r.attempts),
                     format_age(r.elapsed_ms)
                 )
                 .bold()
@@ -154,7 +162,8 @@ impl ProjectInteraction {
             if relations.is_empty() {
                 continue;
             }
-            lines.push(heading.bold().into());
+            lines.push(Line::default());
+            lines.push(heading.cyan().bold().into());
             for (i, dep) in relations {
                 let gate = &s.processes[dep.index];
                 let state = if !gate.enabled {
@@ -167,16 +176,24 @@ impl ProjectInteraction {
                 if top == usize::MAX && self.links.len() == link {
                     d.reveal = Some(lines.len());
                 }
-                let marker = if self.links.len() == link { "›" } else { " " };
-                lines.push(
-                    format!(
-                        "{marker} {} · {} · {state} ({})",
-                        s.processes[i].name,
-                        dep.condition.label(),
-                        row_state(&s.processes[i]).label()
-                    )
-                    .into(),
-                );
+                let name = &s.processes[i].name;
+                let target = if self.links.len() == link {
+                    format!("› {name}").cyan().bold()
+                } else {
+                    format!("  {name}").bold()
+                };
+                let condition = dep.condition.label().replace('_', " ");
+                let status = if dep.satisfied && gate.enabled {
+                    state.green()
+                } else {
+                    state.yellow()
+                };
+                lines.push(Line::from(vec![
+                    target,
+                    format!(" · {condition} · ").into(),
+                    status,
+                    format!(" ({})", row_state(&s.processes[i]).label()).into(),
+                ]));
                 self.links.push(i);
             }
         }
@@ -186,11 +203,12 @@ impl ProjectInteraction {
                 s.processes[*i].name
             );
         }
-        lines.push("Recent Runs".bold().into());
+        lines.push(Line::default());
+        lines.push("Recent Runs".cyan().bold().into());
         if p.recent_runs.is_empty() {
             lines.push("  No finished Runs".into());
         }
-        for r in p.recent_runs.iter().rev() {
+        for r in &p.recent_runs {
             use crate::supervisor::RunTrigger::*;
             let trigger = match r.trigger {
                 Manual => "manual",
@@ -209,34 +227,50 @@ impl ProjectInteraction {
             let code = r
                 .exit_code
                 .map_or(String::new(), |code| format!(" · exit {code}"));
-            lines.push(
+            let result = format!("  Run {} {outcome}{code}", r.run_id);
+            let summary = match r.exit {
+                RunExitDisposition::Stopped => result.bold(),
+                RunExitDisposition::Success => result.green(),
+                RunExitDisposition::Failed { .. } => result.red(),
+            };
+            lines.push(Line::from(vec![
+                summary,
                 format!(
-                    "  Run {} {outcome}{code} · {trigger} · {} ago · {} duration",
-                    r.run_id,
+                    " · {trigger} · {} ago · ran for {}",
                     format_age(s.now_ms.saturating_sub(r.ended_at_ms)),
                     format_age(r.ended_at_ms.saturating_sub(r.started_at_ms))
                 )
                 .into(),
-            );
-            if let Some(reason) = &r.failure {
+            ]));
+            if let Some(reason) = &r.failure
+                && r.exit_code
+                    .is_none_or(|n| reason != &format!("exited with code {n}"))
+            {
                 lines.push(format!("    {reason}").into());
             }
         }
-        lines.push(
+        lines.push(Line::default());
+        lines.push(Line::from(vec![
+            "Next Run".cyan().bold(),
             format!(
-                "Next Run · Project Profile {} · Process Profile {}",
+                " · Project Profile {} · Process Profile {}",
                 s.selected_profile.as_deref().unwrap_or(base),
                 p.next_profile.as_deref().unwrap_or(base)
             )
-            .bold()
             .into(),
-        );
+        ]));
         if let Some(report) = self.inspection.report(&s.selected_profile, &p.name) {
             lines.extend(
                 report
                     .lines()
                     .chain(self.inspection.paths.lines())
-                    .map(|s| s.to_owned().into()),
+                    .map(|s| {
+                        if s == "Sources at launch" {
+                            s.to_owned().cyan().bold().into()
+                        } else {
+                            s.to_owned().into()
+                        }
+                    }),
             );
         }
         d
@@ -272,6 +306,14 @@ impl ProjectInteraction {
     }
 }
 
+fn attempts(count: u32) -> String {
+    if count == 1 {
+        "1 attempt".into()
+    } else {
+        format!("{count} attempts")
+    }
+}
+
 fn probes(
     lines: &mut Vec<Line<'static>>,
     pass: u32,
@@ -288,11 +330,11 @@ fn probes(
     for child in children {
         lines.push(
             format!(
-                "  {}. {} {:?} · {} attempts · {} passing / {} failing",
+                "  {}. {} {:?} · {} · {} passing / {} failing",
                 child.index,
                 child.kind.label(),
                 child.state,
-                child.attempts,
+                attempts(child.attempts),
                 child.consecutive_successes,
                 child.consecutive_failures
             )

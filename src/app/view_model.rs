@@ -34,7 +34,7 @@ pub(super) fn process_rows(snapshot: &ProjectSnapshot, selected: usize) -> Vec<P
         .enumerate()
         .map(|(index, process)| ProcessRowView {
             name: process.name.clone(),
-            status: timed_status(process, snapshot.now_ms),
+            status: row_status(snapshot, process),
             state: row_state(process),
             profile: show_profiles
                 .then(|| profile_label(process, snapshot.base_profile_name.as_str())),
@@ -199,6 +199,29 @@ pub(super) fn status_label(p: &ProcessSnapshot) -> String {
     }
 }
 
+fn row_status(project: &ProjectSnapshot, p: &ProcessSnapshot) -> String {
+    if row_state(p) == RowState::Waiting
+        && let Some(dep) = p.dependencies.iter().find(|d| !d.satisfied)
+    {
+        let other = &project.processes[dep.index];
+        let reason = if !other.enabled {
+            "disabled"
+        } else if other.failure.is_some() {
+            "failed"
+        } else {
+            use crate::model::DependencyCondition::*;
+            match dep.condition {
+                Ready => "readiness",
+                Started => "start",
+                Exited => "exit",
+                CompletedSuccessfully => "completion",
+            }
+        };
+        return format!("Waiting · {} ({reason})", other.name);
+    }
+    timed_status(p, project.now_ms)
+}
+
 fn timed_status(p: &ProcessSnapshot, now: u64) -> String {
     if row_state(p) == RowState::Restarting
         && let Some(backoff) = &p.restart_backoff
@@ -243,7 +266,11 @@ pub(super) fn selected_header(process: &ProcessSnapshot, now_ms: u64) -> String 
     if let Some(pid) = process.root_pid {
         header.push_str(&format!(" · PID {pid}"));
     }
-    header.push_str(&format!(" · {}", timed_status(process, now_ms)));
+    let status = match row_state(process) {
+        RowState::Waiting => RowState::Waiting.label().to_owned(),
+        _ => timed_status(process, now_ms),
+    };
+    header.push_str(&format!(" · {status}"));
     let budget = &process.automatic_restart_budget;
     if budget.automatic_retries_used > 0 || budget.exhausted {
         header.push_str(&format!(
@@ -269,7 +296,10 @@ pub(super) fn selected_header(process: &ProcessSnapshot, now_ms: u64) -> String 
     }
     if process.lifecycle == Lifecycle::Waiting {
         if let Some(reason) = &process.blocked_reason {
-            header.push_str(&format!(" · {reason}"));
+            header.push_str(&format!(
+                " · {}",
+                reason.replacen(": completed_successfully", ": successful completion", 1)
+            ));
         }
     } else if process.lifecycle == Lifecycle::RestartBackoff {
         if let Some(backoff) = &process.restart_backoff {
@@ -283,18 +313,14 @@ pub(super) fn selected_header(process: &ProcessSnapshot, now_ms: u64) -> String 
         {
             header.push_str(&format!(" · liveness: {}", short_reason(error)));
         }
-    } else if let Some(readiness) = &process.readiness {
-        if let Some(last_error) = &readiness.last_error {
-            header.push_str(&format!(
-                " · readiness attempt {}: {}",
-                readiness.attempts,
-                short_reason(last_error)
-            ));
-        }
-    } else if process.lifecycle != Lifecycle::Stopping
-        && let Some(failure) = &process.failure
+    } else if let Some(readiness) = &process.readiness
+        && let Some(last_error) = &readiness.last_error
     {
-        header.push_str(&format!(" · {}", short_reason(&failure.detail)));
+        header.push_str(&format!(
+            " · readiness attempt {}: {}",
+            readiness.attempts,
+            short_reason(last_error)
+        ));
     }
     header
 }

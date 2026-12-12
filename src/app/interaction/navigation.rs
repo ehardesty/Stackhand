@@ -55,7 +55,12 @@ impl Navigation {
     pub(super) fn dialog(&self, query: &str, cursor: usize) -> Dialog {
         let matches = self.matches(query);
         let mut d = Dialog {
-            title: format!("Find Process · {query}"),
+            title: if query.is_empty() {
+                "Find Process".into()
+            } else {
+                format!("Find Process · {query}")
+            },
+            width: Some(54),
             hint: "Tab/↑↓ cycle · Enter jump · Esc cancel".into(),
             ..Default::default()
         };
@@ -63,11 +68,11 @@ impl Navigation {
             d.lines.push("No matches".into());
         } else {
             d.selected = Some(cursor % matches.len());
-            d.lines.extend(
-                matches
-                    .into_iter()
-                    .map(|i| format!("  {} · {}", self.names[i], self.states[i].label()).into()),
-            );
+            d.lines
+                .extend(matches.into_iter().enumerate().map(|(n, i)| {
+                    let marker = if Some(n) == d.selected { "›" } else { " " };
+                    format!("{marker} {:<24} {}", self.names[i], self.states[i].label()).into()
+                }));
         }
         d
     }
@@ -92,12 +97,21 @@ impl ProjectInteraction {
         self.nav.zoomed
     }
     pub(in crate::app) fn mark_rows(&self, rows: &mut [crate::tui::ProcessRowView]) {
+        let any_unread = self.nav.unseen.iter().any(|v| *v);
         for (i, row) in rows.iter_mut().enumerate() {
-            if self.reading.marked.contains(&i) {
-                row.name.insert_str(0, "✓ ");
+            if !self.reading.marked.is_empty() {
+                row.name.insert_str(
+                    0,
+                    if self.reading.marked.contains(&i) {
+                        "✓ "
+                    } else {
+                        "  "
+                    },
+                );
             }
-            if self.nav.unseen[i] {
-                row.name.insert_str(0, "• ");
+            if any_unread {
+                row.name
+                    .insert_str(0, if self.nav.unseen[i] { "• " } else { "  " });
             }
         }
     }

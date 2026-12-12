@@ -5,7 +5,7 @@ use crate::{
     supervisor::DesiredState,
     tui::{ConsoleViewMode, Dialog},
 };
-use ratatui::style::Stylize;
+use ratatui::{style::Stylize, text::Line};
 
 impl ProjectInteraction {
     fn unavailable(&self, c: char, p: &ProcessSnapshot) -> Option<&'static str> {
@@ -95,29 +95,30 @@ impl ProjectInteraction {
                 if list { "Process list" } else { "Logs" },
                 p.name
             ),
+            width: Some(74),
             hint: "↑↓ scroll · PgUp/PgDn · ?/Esc close".into(),
             top,
             ..Default::default()
         };
+        let lines = &mut d.lines;
         if self.combined() {
-            d.lines.push("Combined Logs".bold().into());
-            d.lines
-                .push("  L             Close to use individual Process actions".into());
-            d.lines
-                .push("  z             Zoom / restore console".into());
-            d.lines
-                .push("  Tab/Ctrl-A    Switch between list and Logs".into());
+            heading(lines, "Combined Logs");
+            binding(lines, "L", "Close Combined Logs");
+            binding(lines, "z", "Zoom or restore the console");
+            binding(lines, "Tab / Ctrl-A", "Switch between the list and Logs");
         } else if list {
-            d.lines.push("Process".bold().into());
-            d.lines.push("  j/k or ↓/↑    Select Process".into());
-            d.lines
-                .push("  g / -         Find Process / previous selection".into());
-            d.lines
-                .push("  e/E           Next / previous problem or wait".into());
-            d.lines
-                .push("  z             Zoom / restore console".into());
-            d.lines
-                .push("  i             Inspect Runs, Dependencies and configuration".into());
+            heading(lines, "Navigation");
+            binding(lines, "j/k or ↓/↑", "Select Process");
+            binding(lines, "g / -", "Find Process / previous selection");
+            binding(lines, "e / E", "Next / previous problem or wait");
+            binding(lines, "z", "Zoom or restore the console");
+            binding(lines, "i", "Inspect Runs, Dependencies and configuration");
+            binding(
+                lines,
+                "Tab / Ctrl-A",
+                "Focus console / return from child input",
+            );
+            heading(lines, "Process and Project");
             let restart = if p.kind == ProcessKind::OneShot {
                 "Rerun"
             } else {
@@ -134,45 +135,57 @@ impl ProjectInteraction {
                 ('l', "Terminal / Logs"),
                 ('v', "Terminal Copy mode"),
             ] {
-                let action = format!("  {key}             {label}");
-                d.lines.push(match self.unavailable(key, p) {
-                    Some(reason) => format!("{action} · {reason}").dim().into(),
-                    None => action.into(),
-                });
+                let key_text = key.to_string();
+                if let Some(reason) = self.unavailable(key, p) {
+                    lines.push(format!("  {key_text:<16}{label} · {reason}").dim().into());
+                } else {
+                    binding(lines, &key_text, label);
+                }
             }
-            d.lines
-                .push("  Tab/Ctrl-A    Focus console · Ctrl-A returns from child input".into());
-            d.lines.push("  q             Stop Project and quit".into());
+            binding(lines, "q", "Stop Project and quit");
         } else {
-            d.lines
-                .push("  Esc/Tab/Ctrl-A  Return to Process list for Project commands".into());
-            d.lines.push("  j/k or ↓/↑    Scroll one row".into());
+            binding(lines, "Esc/Tab/Ctrl-A", "Return to the Process list");
+            binding(lines, "j/k or ↓/↑", "Scroll one row");
         }
+        heading(
+            lines,
+            if self.console.view().pane == ConsolePaneKind::Terminal {
+                "Logs · press l to switch from Terminal"
+            } else {
+                "Logs"
+            },
+        );
         if !self.combined() {
-            d.lines
-                .push("  Space / L     Mark in list / open Combined Logs".into());
+            binding(lines, "Space / L", "Mark in list / open Combined Logs");
         }
-        if self.console.view().pane == ConsolePaneKind::Terminal {
-            d.lines.push(
-                "Logs · press l to show Logs before using these keys"
-                    .bold()
-                    .into(),
-            );
-        } else {
-            d.lines.push("Logs".bold().into());
+        for (key, action) in [
+            ("[ / ] / C", "Previous / next Run start / latest Run only"),
+            ("b / ' / \"", "Bookmark line / next / previous bookmark"),
+            ("t / w", "Toggle timestamps / soft wrapping"),
+            ("o", "Export retained Logs with the current filter"),
+            ("PgUp / PgDn", "Scroll a page"),
+            ("f", "Follow live output"),
+            ("/ or Ctrl-F", "Search Logs · n/N next/previous match"),
+            ("& or Ctrl-G", "Filter Logs · Tab switches prompts"),
+            ("c / y", "Copy selection in Logs view"),
+            ("Ctrl-Q", "Stop Project and quit from any focus"),
+        ] {
+            binding(lines, key, action);
         }
-        d.lines.extend([
-            "  [ / ] / C     Previous / next Run start / latest Run only".into(),
-            "  b / ' / \"     Bookmark line / next / previous bookmark".into(),
-            "  t / w         Toggle timestamps / soft wrapping".into(),
-            "  o             Export retained Logs with the current filter".into(),
-            "  PgUp/PgDn     Scroll a page".into(),
-            "  f             Follow live output".into(),
-            "  / or Ctrl-F   Search Logs · n/N next/previous match".into(),
-            "  & or Ctrl-G   Filter Logs · Tab switches prompts".into(),
-            "  c/y           Copy selection in Logs view".into(),
-            "  Ctrl-Q        Stop Project and quit from any focus".into(),
-        ]);
         d
     }
+}
+
+fn heading(lines: &mut Vec<Line<'static>>, title: &'static str) {
+    if !lines.is_empty() {
+        lines.push(Line::default());
+    }
+    lines.push(title.cyan().bold().into());
+}
+
+fn binding(lines: &mut Vec<Line<'static>>, key: &str, action: &'static str) {
+    lines.push(Line::from(vec![
+        format!("  {key:<16}").bold(),
+        action.into(),
+    ]));
 }

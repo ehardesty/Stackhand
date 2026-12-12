@@ -1,6 +1,7 @@
 use super::*;
 use crate::{supervisor::ProjectAction, tui::Dialog};
 use ProjectAction::*;
+use ratatui::{style::Stylize, text::Line};
 
 const ACTIONS: [(ProjectAction, &str, &str); 5] = [
     (
@@ -21,12 +22,12 @@ const ACTIONS: [(ProjectAction, &str, &str); 5] = [
     (
         RestartActive,
         "Restart active Services",
-        "Restart running and starting Services and schedule required Dependencies",
+        "Restart active Services and start any required Dependencies.",
     ),
     (
         RetryFailed,
         "Retry failed",
-        "Retry settled failures, including failed One-shots",
+        "Retry failed Services and One-shots that have stopped.",
     ),
 ];
 
@@ -74,15 +75,18 @@ impl ProjectInteraction {
             Panel::Export => {
                 let mut dialog = Dialog {
                     title: "Export Logs?".into(),
+                    width: Some(76),
                     hint: "y save · n/Esc cancel".into(),
                     ..Default::default()
                 };
                 dialog
                     .lines
                     .push("Save this scope and filter to a private temporary file.".into());
-                dialog
-                    .lines
-                    .push("Logs may contain secrets. The file remains after exit.".into());
+                dialog.lines.push(
+                    "Logs may contain secrets. The file remains after exit."
+                        .yellow()
+                        .into(),
+                );
                 if self.combined() {
                     dialog
                         .lines
@@ -120,34 +124,57 @@ impl ProjectInteraction {
                     .then(|| format!("{} (Dependency)", p.name))
             })
             .collect::<Vec<_>>();
-        let mut dialog = Dialog::default();
+        let mut dialog = Dialog {
+            width: Some(70),
+            ..Default::default()
+        };
         if confirm {
             if let Panel::Confirm(_, top) = self.panel {
                 dialog.top = top;
             }
-            dialog.title = format!("{title}? · {} affected now", names.len());
+            dialog.title = format!("{title}?");
             dialog.lines.push(description.into());
-            dialog
-                .lines
-                .push("Applies to all eligible Processes at execution time.".into());
+            dialog.lines.push(
+                "Applies to all eligible Processes at execution time."
+                    .dim()
+                    .into(),
+            );
+            dialog.lines.push(Line::default());
+            dialog.lines.push(
+                format!("Affected now · {}", names.len())
+                    .cyan()
+                    .bold()
+                    .into(),
+            );
             dialog
                 .lines
                 .extend(names.iter().map(|name| format!("  {name}").into()));
             dialog.hint = "y confirm · n/Esc cancel · ↑↓ scroll".into();
         } else {
             dialog.title = "Project actions".into();
-            dialog.lines.extend(
-                ACTIONS
-                    .iter()
-                    .map(|(_, title, _)| format!("  {title}").into()),
-            );
+            dialog
+                .lines
+                .extend(ACTIONS.iter().enumerate().map(|(i, (_, title, _))| {
+                    format!("{} {title}", if i == slot { "›" } else { " " }).into()
+                }));
             dialog.selected = Some(slot);
             dialog.lines.push("".into());
             dialog.lines.push(description.into());
             dialog.lines.push(if names.is_empty() {
                 "No eligible Processes".into()
             } else {
-                format!("{} targets · {}", names.len(), names.join(", ")).into()
+                format!(
+                    "{} {} · {}",
+                    names.len(),
+                    if names.len() == 1 {
+                        "target"
+                    } else {
+                        "targets"
+                    },
+                    names.join(", ")
+                )
+                .cyan()
+                .into()
             });
             dialog.hint = "↑↓ choose · Enter select · Esc close".into();
         }

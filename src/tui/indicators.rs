@@ -1,5 +1,9 @@
 use super::{LifecycleTone, ProcessListRow, ProcessRowView, theme::TERMINAL_THEME};
-use ratatui::{Frame, layout::Rect, text::Line};
+use ratatui::{
+    Frame,
+    layout::Rect,
+    text::{Line, Span},
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum RowState {
@@ -79,10 +83,10 @@ pub(super) fn render(
     }
     let mut parts = Vec::new();
     if above > 0 {
-        parts.push(format!("▲ {above}"));
+        parts.push((format!("▲ {above}"), LifecycleTone::Warning));
     }
     if below > 0 {
-        parts.push(format!("▼ {below}"));
+        parts.push((format!("▼ {below}"), LifecycleTone::Warning));
     }
     use RowState::*;
     for state in [
@@ -91,17 +95,32 @@ pub(super) fn render(
     ] {
         let count = rows.iter().filter(|row| row.state == state).count();
         if count > 0 {
-            parts.push(format!("{count} {}", state.label().to_lowercase()));
+            parts.push((
+                format!("{count} {}", state.label().to_lowercase()),
+                state.tone(),
+            ));
         }
     }
-    let text = format!(" {} ", parts.join(" · "));
-    let style = if above + below > 0 {
-        TERMINAL_THEME.lifecycle(LifecycleTone::Warning)
-    } else {
-        TERMINAL_THEME.secondary_text()
-    };
+    let mut spans = vec![Span::raw(" ")];
+    let mut remaining = usize::from(pane.width - 4);
+    for (index, (label, tone)) in parts.into_iter().enumerate() {
+        if index > 0 {
+            if remaining < 5 {
+                break;
+            }
+            spans.push(Span::styled(" · ", TERMINAL_THEME.secondary_text()));
+            remaining -= 3;
+        }
+        let width = label.chars().count();
+        spans.push(Span::styled(
+            super::footer::fit_text(&label, remaining),
+            TERMINAL_THEME.lifecycle(tone),
+        ));
+        remaining = remaining.saturating_sub(width);
+    }
+    spans.push(Span::raw(" "));
     frame.render_widget(
-        Line::from(super::footer::fit_text(&text, usize::from(pane.width - 2))).style(style),
+        Line::from(spans),
         Rect::new(pane.x + 1, pane.bottom() - 1, pane.width - 2, 1),
     );
 }
