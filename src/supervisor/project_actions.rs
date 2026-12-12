@@ -15,26 +15,15 @@ pub enum ProjectAction {
 impl ProjectAction {
     /// Direct targets plus the transitive prerequisites of the selected Profile.
     pub(crate) fn scheduled(self, processes: &[ProcessSnapshot]) -> Vec<bool> {
-        let mut included = vec![false; processes.len()];
-        let mut pending = processes
+        let direct = processes
             .iter()
-            .enumerate()
-            .filter_map(|(i, p)| self.targets(p).then_some(i))
+            .map(|p| self.targets(p))
             .collect::<Vec<_>>();
-        while let Some(i) = pending.pop() {
-            let p = &processes[i];
-            if included[i] {
-                continue;
-            }
-            if self != Self::StopAll {
-                if !p.enabled || p.lifecycle == Lifecycle::Done {
-                    continue;
-                }
-                pending.extend(p.dependencies.iter().map(|d| d.index));
-            }
-            included[i] = true;
+        if self == Self::StopAll {
+            direct
+        } else {
+            dependencies(processes, &direct)
         }
-        included
     }
 
     pub(crate) fn targets(self, p: &ProcessSnapshot) -> bool {
@@ -97,4 +86,24 @@ impl Core {
         }
         self.evaluate();
     }
+}
+
+/// Include enabled prerequisites once, preserving completed setup work
+/// unless the caller explicitly selected it.
+pub(super) fn dependencies(processes: &[ProcessSnapshot], direct: &[bool]) -> Vec<bool> {
+    let mut included = vec![false; processes.len()];
+    let mut pending = direct
+        .iter()
+        .enumerate()
+        .filter_map(|(i, &yes)| yes.then_some(i))
+        .collect::<Vec<_>>();
+    while let Some(i) = pending.pop() {
+        let p = &processes[i];
+        if included[i] || !p.enabled || (!direct[i] && p.lifecycle == Lifecycle::Done) {
+            continue;
+        }
+        included[i] = true;
+        pending.extend(p.dependencies.iter().map(|d| d.index));
+    }
+    included
 }

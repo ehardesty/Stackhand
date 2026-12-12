@@ -10,6 +10,7 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 mod filter;
+mod query;
 mod wrap;
 pub(crate) use wrap::Wrap;
 mod scope;
@@ -75,6 +76,7 @@ pub(crate) trait LogLines {
 pub enum MarkerKind {
     Start,
     Hook,
+    Cli,
     End,
     FailedEnd,
 }
@@ -112,6 +114,7 @@ struct ProcessHistory {
     parsers: [Option<(u64, ControlParser)>; 3],
     bytes: usize,
     dropped_chunks: u64,
+    evicted: Eviction,
     dropped_bytes: u64,
     latest_run: Option<u64>,
     busy_port: Option<u16>,
@@ -416,6 +419,13 @@ impl ProjectHistory {
             .first()
             .is_some_and(|chunk| Some(sequence(chunk)) == oldest);
         let (bytes, count) = if front_is_oldest {
+            if let Some(segment) = history.chunks.segments.front() {
+                for chunk in &segment.records {
+                    history
+                        .evicted
+                        .record(sequence(chunk), chunk.run(), observed_at(chunk));
+                }
+            }
             history.chunks.pop_oldest().expect("oldest segment exists")
         } else {
             let Some(stream) = history.pending.iter().position(|pending| {
@@ -425,14 +435,13 @@ impl ProjectHistory {
             }) else {
                 return false;
             };
-            (
-                history.pending[stream]
-                    .take()
-                    .expect("oldest pending line exists")
-                    .bytes
-                    .len(),
-                1,
-            )
+            let line = history.pending[stream]
+                .take()
+                .expect("oldest pending line exists");
+            history
+                .evicted
+                .record(line.sequence, line.run_id, line.observed_at_ms);
+            (line.bytes.len(), 1)
         };
         history.bytes = history.bytes.saturating_sub(bytes);
         history.dropped_chunks += count as u64;
@@ -440,6 +449,28 @@ impl ProjectHistory {
         history.generation = history.generation.wrapping_add(1);
         self.bytes = self.bytes.saturating_sub(bytes);
         true
+    }
+}
+
+#[derive(Default)]
+struct Eviction {
+    sequence: Option<u64>,
+    run: u64,
+    observed_ms: u64,
+}
+
+impl Eviction {
+    fn record(&mut self, sequence: u64, run: u64, observed_ms: u64) {
+        self.sequence = self.sequence.max(Some(sequence));
+        self.run = self.run.max(run);
+        self.observed_ms = self.observed_ms.max(observed_ms);
+    }
+}
+
+fn observed_at(chunk: &RetainedChunk) -> u64 {
+    match chunk {
+        RetainedChunk::Data { observed_at_ms, .. }
+        | RetainedChunk::Marker { observed_at_ms, .. } => *observed_at_ms,
     }
 }
 
@@ -497,6 +528,7 @@ fn retained_size(chunk: &RetainedChunk) -> usize {
 /// Registry of one Logs handle per Process and one hard Project budget.
 #[derive(Clone)]
 pub struct OutputViews {
+    project: Arc<FairMutex<ProjectHistory>>,
     handles: Arc<Vec<Arc<ProcessOutput>>>,
 }
 
@@ -515,6 +547,7 @@ impl OutputViews {
                     parsers: std::array::from_fn(|_| None),
                     bytes: 0,
                     dropped_chunks: 0,
+                    evicted: Eviction::default(),
                     dropped_bytes: 0,
                     latest_run: None,
                     busy_port: None,
@@ -537,6 +570,7 @@ impl OutputViews {
                     })
                     .collect(),
             ),
+            project,
         }
     }
 

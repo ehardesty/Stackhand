@@ -134,6 +134,8 @@ pub fn run_selected_project(
         if stop.requested() {
             return Ok((Ok(()), Ok(())));
         }
+        let sources = resolution.sources.clone();
+        let base_profile = resolution.project().base_profile_name().to_owned();
         let (mut project, consoles, outputs) =
             ProjectSession::start(resolution.into_project(), colors)?;
         project.inspection = inspection;
@@ -141,6 +143,13 @@ pub fn run_selected_project(
         if autostart && !stop.requested() {
             project.supervisor().command(Command::StartAutostart);
         }
+        project.cli = crate::control::Server::start(
+            sources,
+            base_profile,
+            project.supervisor().client(),
+            outputs.clone(),
+        )
+        .ok();
         let end = run_event_loop(
             &mut outer,
             input,
@@ -152,6 +161,7 @@ pub fn run_selected_project(
         );
         input.discard();
         outer.quiesce();
+        drop(project.cli.take());
         let cleanup = project.finish(None);
         Ok((end, cleanup))
     })();
@@ -200,6 +210,7 @@ fn run_event_loop(
     // Wheel input changes only view state, so it must not clone all retained
     // output. One cache avoids duplicating the Project retention budget.
     let mut retained_view = crate::output::ScopeCache::default();
+    let mut cli_notice = None;
     let mut last_project_snapshot: Option<ProjectSnapshot> = None;
     let mut dirty = true;
 
@@ -228,6 +239,17 @@ fn run_event_loop(
                 || project.shutdown_wait_expired())
         {
             return Ok(());
+        }
+        let notice = match &project.cli {
+            Some(server) => {
+                server.sync_profile(&snapshot.selected_profile);
+                server.notice()
+            }
+            None => Some("CLI unavailable".to_owned()),
+        };
+        if notice != cli_notice {
+            dirty = true;
+            cli_notice = notice;
         }
         if last_project_snapshot.as_ref().is_none_or(|previous| {
             previous.processes != snapshot.processes
@@ -293,12 +315,12 @@ fn run_event_loop(
             // while the table state is mutably borrowed.
             let process_list = interaction.process_list().to_vec();
             let mut list_title = process_list_title(&snapshot, !interaction.combined());
-            if project.duplicate {
-                list_title.insert_str(0, "⚠ Duplicate Project session · ");
-            }
             let mut header = selected_header(&snapshot.processes[selected], snapshot.now_ms);
             if let Some(combined) = interaction.log_header(&snapshot) {
                 header = combined;
+            }
+            if let Some(message) = &cli_notice {
+                header.insert_str(0, &format!("{message} · "));
             }
             if interaction.zoomed() {
                 let count = rows
@@ -308,9 +330,17 @@ fn run_event_loop(
                 if count > 0 {
                     header.insert_str(0, &format!("⚠ {count} elsewhere · "));
                 }
-                if project.duplicate {
-                    header.insert_str(0, "⚠ Duplicate session · ");
-                }
+            }
+            let title = if interaction.zoomed() {
+                &mut header
+            } else {
+                &mut list_title
+            };
+            if let Some(server) = &project.cli {
+                title.insert_str(0, &format!("Session {} · ", server.short_id()));
+            }
+            if project.duplicate {
+                title.insert_str(0, &format!("⚠ Duplicate (PID {}) · ", std::process::id()));
             }
             if let Some(port) = selected_process
                 .current_run

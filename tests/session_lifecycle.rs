@@ -290,3 +290,6 @@ processes:
         terminal.text()
     );
 }
+
+#[path = "support/cli.rs"]
+mod cli;

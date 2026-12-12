@@ -321,7 +321,7 @@ fn readiness_attempt(
         work_id: WorkId::new(run),
         attempt_id: AttemptId::new(attempt),
         passing,
-        diagnostic,
+        diagnostic: diagnostic.map(Into::into),
     }
 }
 
@@ -586,3 +586,35 @@ mod after_stop;
 mod project_actions;
 #[cfg(test)]
 mod threaded;
+
+#[test]
+fn abandoned_batch_in_the_inbox_cannot_restart_a_service_later() {
+    let mut h = Harness::new(EffectiveProject::new(vec![service("api")]).unwrap());
+    h.report_spawns();
+    h.command(Command::StartAutostart);
+    let (inbox, queued) = crossbeam_channel::unbounded();
+    let handle = super::SupervisorHandle {
+        inbox,
+        events: crossbeam_channel::unbounded().0,
+        worker: None,
+    };
+    let ticket = handle
+        .client()
+        .request(
+            crate::control::Action::Restart,
+            vec!["api".into()],
+            false,
+            None,
+        )
+        .unwrap();
+    // The worker times out before the Supervisor can take this request.
+    drop(ticket);
+    let super::Inbox::Batch(request) = queued.try_recv().unwrap() else {
+        panic!("expected the queued restart")
+    };
+    h.core.dispatch(request, &mut Vec::new());
+    h.drain();
+    let api = h.process("api");
+    assert_eq!(api.lifecycle, Lifecycle::Running);
+    assert_eq!(api.current_run, Some(1));
+}

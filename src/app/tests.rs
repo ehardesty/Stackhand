@@ -210,6 +210,7 @@ fn tui_projection_keeps_lifecycle_reasons_visible() {
         consecutive_successes: 0,
         consecutive_failures: 3,
         last_error: Some("HTTP status 503".to_string()),
+        last_failure: None,
         startup_elapsed_ms: 500,
         children: Vec::new(),
     });
@@ -227,6 +228,7 @@ fn tui_projection_keeps_lifecycle_reasons_visible() {
         consecutive_successes: 0,
         consecutive_failures: 3,
         last_error: Some("HTTP status 503".to_string()),
+        last_failure: None,
         elapsed_ms: 500,
         children: Vec::new(),
     });

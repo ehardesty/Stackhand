@@ -88,6 +88,7 @@ pub struct ReadinessChildStatus {
     pub consecutive_successes: u32,
     pub consecutive_failures: u32,
     pub last_error: Option<String>,
+    pub last_failure: Option<super::CheckFailure>,
 }
 
 /// The liveness name for the shared child progress view.
@@ -113,6 +114,7 @@ pub struct ReadinessStatus {
     /// A retained bounded diagnostic from a child that has reported a
     /// failure, when any.
     pub last_error: Option<String>,
+    pub last_failure: Option<super::CheckFailure>,
     /// Milliseconds elapsed since readiness evaluation began after spawn.
     pub startup_elapsed_ms: u64,
     /// Per-child progress for an `all` check. Empty for a direct leaf check.
@@ -129,6 +131,7 @@ pub struct LivenessStatus {
     pub consecutive_successes: u32,
     pub consecutive_failures: u32,
     pub last_error: Option<String>,
+    pub last_failure: Option<super::CheckFailure>,
     /// Milliseconds since liveness evaluation began for this Run.
     pub elapsed_ms: u64,
     pub children: Vec<LivenessChildStatus>,

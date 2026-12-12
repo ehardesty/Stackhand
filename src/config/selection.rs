@@ -290,7 +290,7 @@ fn discover_local_override(base: &Path) -> Option<PathBuf> {
     candidate.is_file().then_some(candidate)
 }
 
-fn discover_base(start_dir: Option<&Path>) -> Result<PathBuf, ConfigError> {
+pub(crate) fn discover_base(start_dir: Option<&Path>) -> Result<PathBuf, ConfigError> {
     let starting_path = match start_dir {
         Some(path) => paths::absolute_normalized(path),
         None => std::env::current_dir()

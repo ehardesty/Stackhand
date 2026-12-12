@@ -7,6 +7,7 @@ use std::sync::mpsc::{self, RecvTimeoutError, TryRecvError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+use super::checks::{CheckFailure, Diagnostic};
 use crate::model::ReadinessProbe;
 use crate::runtime::{
     RunOutputReceiver, RunRuntime, RunStartRequest, RunTransport, ShutdownLadder, SpawnCommand,
@@ -36,9 +37,9 @@ struct CapturedOutput {
 /// Run one exec check through the existing Run owner. The caller's
 /// cancellation flag is checked before reporting, while this function also
 /// performs physical Process Tree cleanup for timeout and cancellation.
-pub(crate) fn attempt(intent: &ProbeIntent, canceled: &AtomicBool) -> Result<(), String> {
+pub(crate) fn attempt(intent: &ProbeIntent, canceled: &AtomicBool) -> Result<(), Diagnostic> {
     if canceled.load(Ordering::Acquire) {
-        return Err("exec readiness attempt was canceled".to_string());
+        return Err("exec readiness attempt was canceled".into());
     }
 
     let (command, success_exit_codes) = exec_command(intent)?;
@@ -82,24 +83,27 @@ pub(crate) fn attempt(intent: &ProbeIntent, canceled: &AtomicBool) -> Result<(),
         .map_err(|_| "exec output collector failed".to_string())?;
 
     match completion {
-        Completion::Canceled => Err("exec readiness attempt was canceled".to_string()),
+        Completion::Canceled => Err("exec readiness attempt was canceled".into()),
         Completion::TimedOut => {
             let mut detail = format!("timed out after {} ms", intent.timeout.as_millis());
             append_cleanup_failure(&mut detail, &outcome);
             append_output(&mut detail, &captured);
-            Err(detail)
+            Err(Diagnostic {
+                kind: CheckFailure::Timeout,
+                detail,
+            })
         }
         Completion::Unavailable(detail) => {
             let mut message = detail;
             append_cleanup_failure(&mut message, &outcome);
             append_output(&mut message, &captured);
-            Err(message)
+            Err(message.into())
         }
         Completion::Natural => match outcome {
             Err(error) => {
                 let mut detail = error;
                 append_output(&mut detail, &captured);
-                Err(detail)
+                Err(detail.into())
             }
             Ok(outcome) if !outcome.cleanup_confirmed => {
                 let mut detail = format!(
@@ -107,7 +111,7 @@ pub(crate) fn attempt(intent: &ProbeIntent, canceled: &AtomicBool) -> Result<(),
                     outcome.remaining_pids
                 );
                 append_output(&mut detail, &captured);
-                Err(detail)
+                Err(detail.into())
             }
             Ok(outcome) if success_exit_codes.contains(&outcome.exit_code.unwrap_or(-1)) => Ok(()),
             Ok(outcome) => {
@@ -116,7 +120,12 @@ pub(crate) fn attempt(intent: &ProbeIntent, canceled: &AtomicBool) -> Result<(),
                     None => "command ended without an exit code".to_string(),
                 };
                 append_output(&mut detail, &captured);
-                Err(detail)
+                Err(Diagnostic {
+                    kind: outcome
+                        .exit_code
+                        .map_or(CheckFailure::Failed, CheckFailure::Exit),
+                    detail,
+                })
             }
         },
     }
@@ -302,7 +311,8 @@ mod tests {
             ),
             &AtomicBool::new(false),
         )
-        .expect_err("nonzero exit fails");
+        .expect_err("nonzero exit fails")
+        .detail;
         assert!(result.contains("code 7"), "{result}");
         assert!(result.contains("out"), "{result}");
         assert!(result.contains("err"), "{result}");
@@ -320,7 +330,8 @@ mod tests {
             ),
             &AtomicBool::new(false),
         )
-        .expect_err("nonzero exit fails");
+        .expect_err("nonzero exit fails")
+        .detail;
         assert!(result.contains("output truncated"), "{result}");
         assert!(
             result.contains(&EXEC_DIAGNOSTIC_LIMIT_BYTES.to_string()),
@@ -340,7 +351,8 @@ mod tests {
             ),
             &AtomicBool::new(false),
         )
-        .expect_err("sleep must time out");
+        .expect_err("sleep must time out")
+        .detail;
         assert!(result.contains("timed out"), "{result}");
         assert!(started.elapsed() < Duration::from_secs(3), "{result}");
     }

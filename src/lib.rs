@@ -1,6 +1,8 @@
 mod app;
 mod byte_budget;
 mod config;
+mod control;
+pub use control::try_cli;
 mod console;
 mod fixtures;
 mod geometry;

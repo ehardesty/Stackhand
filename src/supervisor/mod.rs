@@ -25,6 +25,7 @@ use crate::supervisor::runtime::RealRunSeam;
 use crate::supervisor::seam::{ProbeSeam, RunSeam, SeamEvent, SeamSender};
 
 mod after_stop;
+pub(crate) mod batch;
 mod checks;
 mod clock;
 mod command;
@@ -51,7 +52,7 @@ mod support;
 mod tests;
 
 pub use crate::runtime::ProcessId;
-pub use checks::{CheckState, LivenessState, ReadinessState};
+pub use checks::{CheckFailure, CheckState, LivenessState, ReadinessState};
 pub use command::Command;
 pub use consoles::{ConsoleView, Consoles};
 pub use core::{
@@ -75,6 +76,9 @@ pub use crate::output::{
 pub(crate) const SNAPSHOT_WAIT: Duration = Duration::from_secs(1);
 
 enum Inbox {
+    Batch(batch::Request),
+    Prune,
+    Exit,
     Command(Command),
     Snapshot(mpsc::Sender<ProjectSnapshot>),
     ConsoleGeometry(crate::geometry::TerminalGeometry),
@@ -168,11 +172,23 @@ fn run_task(
     events: &Receiver<SeamEvent>,
     clock: Arc<dyn Clock>,
 ) {
+    let mut watches: Vec<batch::Watch> = Vec::new();
     loop {
+        let now = std::time::Instant::now();
+        watches.retain_mut(|w| w.update(core, now));
+        let deadline = watches
+            .iter()
+            .map(|w| w.deadline.saturating_duration_since(now))
+            .min();
         let mut select = Select::new();
         let inbox_index = select.recv(inbox);
         let _event_index = select.recv(events);
-        let oper = match core.time_until_next_timer() {
+        let oper = match core
+            .time_until_next_timer()
+            .into_iter()
+            .chain(deadline)
+            .min()
+        {
             Some(wait) => match select.select_timeout(wait) {
                 Ok(oper) => oper,
                 Err(SelectTimeoutError) => {
@@ -184,6 +200,9 @@ fn run_task(
         };
         if oper.index() == inbox_index {
             match oper.recv(inbox) {
+                Ok(Inbox::Batch(request)) => core.dispatch(request, &mut watches),
+                Ok(Inbox::Prune) => {}
+                Ok(Inbox::Exit) => return,
                 Ok(Inbox::Command(command)) => core.command(command),
                 Ok(Inbox::Snapshot(reply)) => {
                     let _ = reply.send(core.snapshot());
@@ -241,6 +260,7 @@ impl SupervisorHandle {
             events,
             worker,
         } = self;
+        let _ = inbox.send(Inbox::Exit);
         drop(inbox);
         drop(events);
         if let Some(worker) = worker {

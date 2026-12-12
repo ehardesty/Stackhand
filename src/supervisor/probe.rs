@@ -10,6 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use super::checks::{CheckFailure, Diagnostic};
 use crate::model::ReadinessProbe;
 use crate::runtime::{ProcessId, RunId};
 use crate::supervisor::seam::{
@@ -119,7 +120,7 @@ impl ProbeSeam for RealProbes {
 
 /// One bounded TCP readiness attempt: resolve the endpoint and connect
 /// within `timeout`.
-pub(crate) fn tcp_attempt(host: &str, port: u16, timeout: Duration) -> Result<(), String> {
+pub(crate) fn tcp_attempt(host: &str, port: u16, timeout: Duration) -> Result<(), Diagnostic> {
     connect(host, port, timeout).map(|_| ())
 }
 
@@ -131,7 +132,7 @@ pub(crate) fn http_attempt(
     port: u16,
     path: &str,
     timeout: Duration,
-) -> Result<(), String> {
+) -> Result<(), Diagnostic> {
     let mut stream = connect(host, port, timeout)?;
     stream
         .set_write_timeout(Some(timeout))
@@ -165,13 +166,13 @@ pub(crate) fn http_attempt(
 
 /// Require a valid status line with a successful 2xx code. Only the first
 /// line is inspected; whatever else arrived inside the read cap is ignored.
-fn parse_status_line(head: &[u8]) -> Result<(), String> {
+fn parse_status_line(head: &[u8]) -> Result<(), Diagnostic> {
     let line = head.split(|byte| *byte == b'\n').next().unwrap_or_default();
     let line = String::from_utf8_lossy(line);
     let mut parts = line.split_whitespace();
     let version = parts.next().unwrap_or_default();
     if !version.starts_with("HTTP/") {
-        return Err("invalid HTTP response".to_string());
+        return Err("invalid HTTP response".into());
     }
     let status = parts
         .next()
@@ -180,14 +181,19 @@ fn parse_status_line(head: &[u8]) -> Result<(), String> {
     if (200..300).contains(&status) {
         return Ok(());
     }
-    if (300..400).contains(&status) {
-        return Err(format!("status {status} (redirects are not followed)"));
-    }
-    Err(format!("status {status}"))
+    let detail = if (300..400).contains(&status) {
+        format!("status {status} (redirects are not followed)")
+    } else {
+        format!("status {status}")
+    };
+    Err(Diagnostic {
+        kind: CheckFailure::HttpStatus(status),
+        detail,
+    })
 }
 
 /// Resolve the endpoint and connect within `timeout`.
-fn connect(host: &str, port: u16, timeout: Duration) -> Result<TcpStream, String> {
+fn connect(host: &str, port: u16, timeout: Duration) -> Result<TcpStream, Diagnostic> {
     let address = format!("{host}:{port}")
         .to_socket_addrs()
         .map_err(|error| bound(format!("could not resolve '{host}': {error}")))?
@@ -198,12 +204,17 @@ fn connect(host: &str, port: u16, timeout: Duration) -> Result<TcpStream, String
 
 /// Map one socket error onto a short diagnostic; timeouts get a uniform
 /// message that names the configured budget.
-fn describe_io(error: &std::io::Error, timeout: Duration) -> String {
+fn describe_io(error: &std::io::Error, timeout: Duration) -> Diagnostic {
     match error.kind() {
-        ErrorKind::TimedOut | ErrorKind::WouldBlock => {
-            format!("timed out after {} ms", timeout.as_millis())
-        }
-        _ => bound(error.to_string()),
+        ErrorKind::TimedOut | ErrorKind::WouldBlock => Diagnostic {
+            kind: CheckFailure::Timeout,
+            detail: format!("timed out after {} ms", timeout.as_millis()),
+        },
+        ErrorKind::ConnectionRefused => Diagnostic {
+            kind: CheckFailure::ConnectionRefused,
+            detail: bound(error.to_string()),
+        },
+        _ => bound(error.to_string()).into(),
     }
 }
 
@@ -293,15 +304,15 @@ mod tests {
     fn tcp_refusal_fails_with_a_bounded_diagnostic() {
         let port = refused_port();
         let error = tcp_attempt("127.0.0.1", port, TIMEOUT).expect_err("a closed port fails");
-        assert!(!error.is_empty());
-        assert!(error.chars().count() <= MAX_DIAGNOSTIC_CHARS);
+        assert!(!error.detail.is_empty());
+        assert!(error.detail.chars().count() <= MAX_DIAGNOSTIC_CHARS);
     }
 
     #[test]
     fn an_unresolvable_host_fails_with_a_bounded_diagnostic() {
         let error = tcp_attempt("no-such-host.invalid", 80, Duration::from_millis(100))
             .expect_err("an unknown host fails");
-        assert!(error.contains("no-such-host.invalid"), "{error}");
+        assert!(error.detail.contains("no-such-host.invalid"), "{error:?}");
     }
 
     #[test]
@@ -319,7 +330,7 @@ mod tests {
     fn http_non_2xx_fails_with_the_status_in_its_diagnostic() {
         let port = spawn_http_server(b"HTTP/1.0 500 Internal Server Error\r\n\r\n");
         let error = http_attempt("127.0.0.1", port, "/healthz", TIMEOUT).expect_err("a 5xx fails");
-        assert_eq!(error, "status 500");
+        assert_eq!(error.detail, "status 500");
     }
 
     #[test]
@@ -328,8 +339,8 @@ mod tests {
         let error = http_attempt("127.0.0.1", port, "/healthz", TIMEOUT)
             .expect_err("a redirect fails without being followed");
         assert!(
-            error.contains("302") && error.contains("not followed"),
-            "{error}"
+            error.detail.contains("302") && error.detail.contains("not followed"),
+            "{error:?}"
         );
     }
 
@@ -337,8 +348,8 @@ mod tests {
     fn http_connection_refusal_fails_with_a_bounded_diagnostic() {
         let port = refused_port();
         let error = http_attempt("127.0.0.1", port, "/", TIMEOUT).expect_err("refusal fails");
-        assert!(!error.is_empty());
-        assert!(error.chars().count() <= MAX_DIAGNOSTIC_CHARS);
+        assert!(!error.detail.is_empty());
+        assert!(error.detail.chars().count() <= MAX_DIAGNOSTIC_CHARS);
     }
 
     #[test]
@@ -346,7 +357,8 @@ mod tests {
         let failed_port = spawn_http_server(b"HTTP/1.0 503 Unavailable\r\n\r\n");
         let failure = http_attempt("127.0.0.1", failed_port, "/healthz", TIMEOUT)
             .expect_err("a failing endpoint reports failure");
-        assert_eq!(failure, "status 503");
+        assert_eq!(failure.kind, CheckFailure::HttpStatus(503));
+        assert_eq!(failure.detail, "status 503");
 
         let silent_listener = TcpListener::bind(("127.0.0.1", 0)).expect("listener binds");
         let silent_port = silent_listener.local_addr().expect("local address").port();
@@ -363,7 +375,8 @@ mod tests {
             Duration::from_millis(50),
         )
         .expect_err("a silent endpoint times out");
-        assert!(timeout.contains("timed out"), "{timeout}");
+        assert_eq!(timeout.kind, CheckFailure::Timeout);
+        assert!(timeout.detail.contains("timed out"), "{timeout:?}");
 
         let recovering_port = serve_responses(vec![
             b"HTTP/1.0 503 Unavailable\r\n\r\n",
@@ -392,7 +405,7 @@ mod tests {
         let started = std::time::Instant::now();
         let error = http_attempt("127.0.0.1", port, "/", Duration::from_millis(50))
             .expect_err("silence times out");
-        assert!(error.contains("timed out"), "{error}");
+        assert!(error.detail.contains("timed out"), "{error:?}");
         assert!(started.elapsed() < Duration::from_secs(1), "must fail fast");
     }
 
@@ -400,7 +413,7 @@ mod tests {
     fn http_garbage_responses_fail_as_invalid() {
         let port = spawn_http_server(b"hello, is anybody there\r\n");
         let error = http_attempt("127.0.0.1", port, "/", TIMEOUT).expect_err("garbage fails");
-        assert_eq!(error, "invalid HTTP response");
+        assert_eq!(error.detail, "invalid HTTP response");
     }
 
     #[test]

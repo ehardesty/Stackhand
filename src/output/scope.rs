@@ -164,7 +164,7 @@ impl ProcessOutput {
 
 impl OutputViews {
     pub(crate) fn prune(&self, marks: &mut std::collections::BTreeSet<(u64, usize)>) {
-        let project = self.handles[0].project.lock();
+        let project = self.project.lock();
         marks.retain(|&source| {
             project.processes.iter().any(|p| {
                 p.chunks.position(source).is_some()

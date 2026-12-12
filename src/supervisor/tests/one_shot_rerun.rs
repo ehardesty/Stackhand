@@ -222,3 +222,19 @@ fn a_bounded_recent_run_summary_records_attempts() {
         "the oldest attempts drop out of the bounded window"
     );
 }
+
+#[test]
+fn a_natural_exit_racing_rerun_cannot_release_a_waiting_dependent() {
+    let runtime = FakeRuntime::shared();
+    runtime.set_hold_stops(true);
+    let mut h = Harness::with(pair_project(), runtime);
+    h.command(Command::Start("api".into()));
+    h.event(local_spawned(1, 1));
+    h.command(Command::Rerun("setup".into()));
+    // The adapter had already collected a natural exit when Stop arrived.
+    h.event(local_finished(1, 1, Some(0)));
+    assert_eq!(h.process("setup").current_run, Some(2));
+    assert_eq!(h.process("api").lifecycle, Lifecycle::Waiting);
+    h.event(local_finished(1, 2, Some(0)));
+    assert_eq!(h.process("api").current_run, Some(1));
+}

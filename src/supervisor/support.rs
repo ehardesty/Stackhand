@@ -271,7 +271,7 @@ impl FakeProbes {
                     work_id,
                     attempt_id,
                     passing,
-                    diagnostic,
+                    diagnostic: diagnostic.map(Into::into),
                 },
                 ProbeScope::Liveness => SeamEvent::Liveness {
                     process_id: request.process_id,
@@ -279,7 +279,7 @@ impl FakeProbes {
                     work_id,
                     attempt_id,
                     passing,
-                    diagnostic,
+                    diagnostic: diagnostic.map(Into::into),
                 },
             };
             sender.send(event);

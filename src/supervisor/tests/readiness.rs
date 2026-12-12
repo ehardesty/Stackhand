@@ -76,7 +76,7 @@ fn child_readiness(
         work_id: WorkId::new(work),
         attempt_id: AttemptId::new(attempt),
         passing,
-        diagnostic,
+        diagnostic: diagnostic.map(Into::into),
     }
 }
 

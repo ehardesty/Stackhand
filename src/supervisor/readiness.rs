@@ -45,7 +45,7 @@ impl ReadinessTracking {
         attempt_id: AttemptId,
         now: Instant,
         passing: bool,
-        diagnostic: Option<String>,
+        diagnostic: Option<super::checks::Diagnostic>,
     ) -> Option<bool> {
         self.checks
             .apply_result(
@@ -125,6 +125,7 @@ impl ReadinessTracking {
             consecutive_successes: snapshot.consecutive_successes,
             consecutive_failures: snapshot.consecutive_failures,
             last_error: snapshot.last_error,
+            last_failure: snapshot.last_failure,
             startup_elapsed_ms: now_ms.saturating_sub(self.started_at_ms),
             children: snapshot
                 .children
@@ -137,6 +138,7 @@ impl ReadinessTracking {
                     consecutive_successes: child.consecutive_successes,
                     consecutive_failures: child.consecutive_failures,
                     last_error: child.last_error,
+                    last_failure: child.last_failure,
                 })
                 .collect(),
         }

@@ -203,6 +203,26 @@ stackhand config show path/to/stackhand.yaml
 Trace the sources of a Process configuration, including skipped optional
 files and the origin of each environment key, with `stackhand config explain api`.
 
+## Control a running session
+
+Keep the TUI open. From another shell in the same checkout, you or a coding
+agent can inspect the loaded Project and restart named Processes.
+Use `stackhand sessions` to match the TUI's short ID to its config path,
+Git worktree, and branch. A star marks matches for the current directory.
+
+```sh
+stackhand status
+stackhand restart api worker --wait --timeout 60s
+stackhand why web
+stackhand logs api web --since 5m --filter "error,exception"
+```
+
+Programs that run under your account can control Processes and read Logs.
+Logs may contain secrets. See the [CLI reference](docs/cli.md) for session
+selection, JSON, and access limits. The [Stackhand skill](skills/stackhand/SKILL.md)
+covers the agent workflow. See [installation instructions](docs/cli.md#install-the-agent-skill)
+for Claude Code and Codex.
+
 ## Keyboard controls
 
 Focus changes which keys Stackhand receives. Stackhand starts with the Process

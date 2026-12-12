@@ -168,6 +168,9 @@ impl RestartBudget {
 pub(super) struct ProcessLifecycle {
     pub(super) process_id: ProcessId,
     pub(super) next_run: u64,
+    /// Manual intent changes supersede CLI waits. Automatic retries keep it.
+    pub(super) intent: u64,
+    pub(super) cleanup_failures: u64,
     pub(super) desired: DesiredState,
     pub(super) lifecycle: Lifecycle,
     pub(super) current_run: Option<RunId>,
@@ -228,6 +231,8 @@ impl ProcessLifecycle {
         Self {
             process_id,
             next_run: 1,
+            intent: 0,
+            cleanup_failures: 0,
             desired: DesiredState::Stopped,
             lifecycle: Lifecycle::Idle,
             current_run: None,
@@ -257,6 +262,12 @@ impl ProcessLifecycle {
 
     /// Apply one Start request before Project Dependency propagation.
     pub(super) fn prepare_start_request(&mut self, trigger: RunTrigger) {
+        if trigger == RunTrigger::Manual
+            && self.current_run.is_none()
+            && self.lifecycle != Lifecycle::Waiting
+        {
+            self.intent += 1;
+        }
         if trigger != RunTrigger::Manual {
             return;
         }
@@ -274,6 +285,7 @@ impl ProcessLifecycle {
 
     /// Apply one restart or rerun request before cleanup and scheduling.
     pub(super) fn prepare_restart_request(&mut self, trigger: RunTrigger) {
+        self.intent += 1;
         let timed_out = self.cleanup_purpose.decision().timed_out;
         self.pending_trigger = trigger;
         self.clear_restart_state();
@@ -310,6 +322,7 @@ impl ProcessLifecycle {
         }
         self.clear_restart_state();
         self.restart_budget.reset();
+        // Bypassing a gate admits the same pending Run.
         self.pending_trigger = RunTrigger::StartAnyway;
         true
     }
@@ -429,6 +442,7 @@ impl ProcessLifecycle {
     /// State-only stops return no Run, and repeated cleanup requests retain
     /// the same Run identity.
     pub(super) fn request_stop(&mut self) -> Option<(ProcessId, RunId)> {
+        self.intent += 1;
         if self.cleanup_unconfirmed {
             let run_id = self
                 .current_run
@@ -605,6 +619,7 @@ impl ProcessLifecycle {
         unhealthy: bool,
         cleanup_detail: String,
     ) {
+        self.cleanup_failures += 1;
         self.cleanup_unconfirmed = true;
         if timed_out || unhealthy {
             let failure = self.failure.get_or_insert(FailureSummary {

@@ -5,6 +5,9 @@ use std::path::PathBuf;
 use anyhow::{Context, Result, anyhow, bail};
 
 fn main() -> std::process::ExitCode {
+    if let Some(code) = stackhand::try_cli(std::env::args_os().skip(1)) {
+        return code;
+    }
     match run() {
         Ok(code) => code,
         Err(error) => {

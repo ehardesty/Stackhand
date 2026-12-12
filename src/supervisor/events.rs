@@ -242,8 +242,6 @@ impl Core {
         // identity gate below makes a result released after this point
         // harmless.
         self.cancel_run_work(index);
-        // A replacement can be requested while the previous Run is in
-        // after_stop. Do not let a late natural exit cancel that request.
         let has_hook = self.project.processes()[index].after_stop.is_some();
         if !finished.intentional_stop
             && !cleanup.timed_out
@@ -252,15 +250,9 @@ impl Core {
             match self.project.processes()[index].kind {
                 ProcessKind::OneShot => {
                     self.complete_one_shot(index, finished.exit_code);
-                    if has_hook && cleanup.replacement {
-                        self.lifecycles[index].desired = super::core::DesiredState::Running;
-                    }
                 }
                 ProcessKind::Service => {
                     self.observe_service_exit(index, finished.exit_code);
-                    if has_hook && cleanup.replacement {
-                        self.lifecycles[index].clear_restart_state();
-                    }
                 }
             }
         }
@@ -312,7 +304,7 @@ impl Core {
         let cleanup = self.lifecycles[index].cleanup_decision();
         if self.shutdown_in_progress()
             || cleanup.automatic_restart_suppressed
-            || (cleanup.replacement && self.project.processes()[index].after_stop.is_some())
+            || cleanup.replacement
         {
             return None;
         }
@@ -365,7 +357,18 @@ impl Core {
         restart_reason: Option<RestartReason>,
     ) {
         let now_ms = self.now_ms();
-        self.lifecycles[index].finish_confirmed_run(run_id, now_ms, exit_code, intentional_stop);
+        let entry = &mut self.lifecycles[index];
+        let replacing = entry.cleanup_decision().replacement;
+        entry.finish_confirmed_run(run_id, now_ms, exit_code, intentional_stop);
+        // A natural exit can already be in flight when a restart arrives.
+        // Preserve its summary, but never satisfy a new dependent or cancel
+        // the replacement on the strength of the old Run's completion.
+        if replacing {
+            entry.desired = super::core::DesiredState::Running;
+            entry.lifecycle = super::core::Lifecycle::Stopped;
+            entry.exited = false;
+            entry.clear_restart_state();
+        }
         if let Some(reason) = restart_reason {
             // The terminal Run identity is the timer's guard. The Run has
             // been released before the replacement timer is installed.

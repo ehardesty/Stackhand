@@ -144,6 +144,21 @@ pub enum FailureKind {
     RestartLimit,
 }
 
+impl FailureKind {
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Self::Configuration => "configuration",
+            Self::Spawn => "spawn",
+            Self::ProcessExit => "process_exit",
+            Self::Readiness => "readiness",
+            Self::Liveness => "liveness",
+            Self::Output => "output",
+            Self::Shutdown => "shutdown",
+            Self::RestartLimit => "restart_limit",
+        }
+    }
+}
+
 /// One bounded failure summary: a structured kind and a bounded detail.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FailureSummary {

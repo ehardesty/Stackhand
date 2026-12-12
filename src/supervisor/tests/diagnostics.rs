@@ -271,7 +271,7 @@ fn readiness_diagnostics_carry_attempts_and_the_last_error() {
         work_id: super::WorkId::new(1),
         attempt_id: super::AttemptId::new(1),
         passing: false,
-        diagnostic: Some("connection refused".to_string()),
+        diagnostic: Some("connection refused".into()),
     });
 
     let api = h.process("api");

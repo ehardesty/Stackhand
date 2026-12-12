@@ -47,7 +47,7 @@ impl LivenessTracking {
         attempt_id: AttemptId,
         now: Instant,
         passing: bool,
-        diagnostic: Option<String>,
+        diagnostic: Option<super::checks::Diagnostic>,
     ) -> Option<LivenessState> {
         self.checks
             .apply_result(
@@ -141,6 +141,7 @@ impl LivenessTracking {
             consecutive_successes: snapshot.consecutive_successes,
             consecutive_failures: snapshot.consecutive_failures,
             last_error: snapshot.last_error,
+            last_failure: snapshot.last_failure,
             elapsed_ms: if self.started {
                 now_ms.saturating_sub(self.started_at_ms)
             } else {
@@ -157,6 +158,7 @@ impl LivenessTracking {
                     consecutive_successes: child.consecutive_successes,
                     consecutive_failures: child.consecutive_failures,
                     last_error: child.last_error,
+                    last_failure: child.last_failure,
                 })
                 .collect(),
         }
@@ -199,7 +201,10 @@ impl Core {
                 work_id,
                 attempt_id,
                 false,
-                Some("liveness log check timed out".to_string()),
+                Some(super::checks::Diagnostic {
+                    kind: super::CheckFailure::Timeout,
+                    detail: "liveness log check timed out".into(),
+                }),
                 now,
             );
         }
@@ -277,7 +282,7 @@ impl Core {
         work_id: WorkId,
         attempt_id: AttemptId,
         passing: bool,
-        diagnostic: Option<String>,
+        diagnostic: Option<super::checks::Diagnostic>,
         now: Instant,
     ) {
         let Some(config) = self.project.processes()[index].liveness.as_ref() else {

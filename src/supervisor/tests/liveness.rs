@@ -55,7 +55,7 @@ fn liveness_attempt(
         work_id: WorkId::new(work),
         attempt_id: AttemptId::new(attempt),
         passing,
-        diagnostic: diagnostic.map(str::to_string),
+        diagnostic: diagnostic.map(Into::into),
     }
 }
 

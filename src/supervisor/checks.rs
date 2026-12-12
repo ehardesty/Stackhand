@@ -14,6 +14,35 @@ use crate::supervisor::seam::{
 
 use super::snapshot::ReadinessCheckKind;
 
+/// Structured check evidence, separate from the local diagnostic text.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CheckFailure {
+    Exit(i32),
+    HttpStatus(u16),
+    ConnectionRefused,
+    Timeout,
+    Failed,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Diagnostic {
+    pub kind: CheckFailure,
+    pub detail: String,
+}
+impl From<String> for Diagnostic {
+    fn from(detail: String) -> Self {
+        Self {
+            kind: CheckFailure::Failed,
+            detail,
+        }
+    }
+}
+impl From<&str> for Diagnostic {
+    fn from(detail: &str) -> Self {
+        detail.to_owned().into()
+    }
+}
+
 /// The threshold state shared by readiness and liveness checks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CheckState {
@@ -44,7 +73,7 @@ pub(super) struct CheckResult {
     pub(super) attempt_id: AttemptId,
     pub(super) now: Instant,
     pub(super) passing: bool,
-    pub(super) diagnostic: Option<String>,
+    pub(super) diagnostic: Option<Diagnostic>,
 }
 
 /// One aggregate set of independently scheduled leaf checks.
@@ -67,6 +96,7 @@ struct CheckProgress {
     consecutive_successes: u32,
     consecutive_failures: u32,
     last_error: Option<String>,
+    pub(super) last_failure: Option<CheckFailure>,
 }
 
 #[derive(Debug)]
@@ -140,6 +170,7 @@ impl CheckSet {
                     consecutive_successes: 0,
                     consecutive_failures: 0,
                     last_error: None,
+                    last_failure: None,
                 };
                 match check.probe {
                     ReadinessProbe::Log { .. } => CheckTracking::Log(LogCheckTracking {
@@ -459,6 +490,7 @@ impl CheckSet {
                     consecutive_successes: check.progress().consecutive_successes,
                     consecutive_failures: check.progress().consecutive_failures,
                     last_error: check.progress().last_error.clone(),
+                    last_failure: check.progress().last_failure,
                 })
                 .collect()
         } else {
@@ -498,6 +530,7 @@ impl CheckSet {
             attempts,
             consecutive_successes,
             consecutive_failures,
+            last_failure: error.and_then(|(index, _)| self.checks[index].progress().last_failure),
             last_error,
             children,
         }
@@ -508,7 +541,7 @@ fn record_result(
     progress: &mut CheckProgress,
     config: &ReadinessCheck,
     passing: bool,
-    diagnostic: Option<String>,
+    diagnostic: Option<Diagnostic>,
     fail_before_passing: bool,
 ) {
     if passing {
@@ -520,7 +553,8 @@ fn record_result(
     } else {
         progress.consecutive_failures = progress.consecutive_failures.saturating_add(1);
         progress.consecutive_successes = 0;
-        progress.last_error = diagnostic;
+        progress.last_failure = diagnostic.as_ref().map(|d| d.kind);
+        progress.last_error = diagnostic.map(|d| d.detail);
         if (fail_before_passing || progress.state == CheckState::Passing)
             && progress.consecutive_failures >= config.failure_threshold
         {
@@ -537,6 +571,7 @@ pub(super) struct CheckSetSnapshot {
     pub(super) consecutive_successes: u32,
     pub(super) consecutive_failures: u32,
     pub(super) last_error: Option<String>,
+    pub(super) last_failure: Option<CheckFailure>,
     pub(super) children: Vec<CheckChildSnapshot>,
 }
 
@@ -549,4 +584,5 @@ pub(super) struct CheckChildSnapshot {
     pub(super) consecutive_successes: u32,
     pub(super) consecutive_failures: u32,
     pub(super) last_error: Option<String>,
+    pub(super) last_failure: Option<CheckFailure>,
 }

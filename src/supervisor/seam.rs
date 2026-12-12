@@ -136,7 +136,7 @@ pub enum SeamEvent {
         work_id: WorkId,
         attempt_id: AttemptId,
         passing: bool,
-        diagnostic: Option<String>,
+        diagnostic: Option<super::checks::Diagnostic>,
     },
     /// One bounded liveness attempt finished for the current Run.
     Liveness {
@@ -145,7 +145,7 @@ pub enum SeamEvent {
         work_id: WorkId,
         attempt_id: AttemptId,
         passing: bool,
-        diagnostic: Option<String>,
+        diagnostic: Option<super::checks::Diagnostic>,
     },
     /// A configured literal appeared in the current Run's live output.
     /// Output bytes never travel through this event.
