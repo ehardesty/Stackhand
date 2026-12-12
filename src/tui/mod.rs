@@ -1,3 +1,5 @@
+mod dialog;
+pub(crate) use dialog::Dialog;
 mod footer;
 mod indicators;
 pub(crate) use indicators::RowState;

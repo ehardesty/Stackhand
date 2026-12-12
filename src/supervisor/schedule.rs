@@ -50,8 +50,13 @@ impl Core {
         if !self.is_enabled(index) {
             return;
         }
-        self.lifecycles[index].prepare_restart_request(trigger);
         self.require_running(index, trigger);
+        self.prepare_replacement(index, trigger);
+        self.evaluate();
+    }
+
+    pub(super) fn prepare_replacement(&mut self, index: usize, trigger: RunTrigger) {
+        self.lifecycles[index].prepare_restart_request(trigger);
         if let Some((process_id, run_id)) = self.lifecycles[index].begin_replacement_cleanup() {
             // A stopping Run releases its identity on the finished report;
             // that pass starts the replacement through the scheduler. The
@@ -59,7 +64,6 @@ impl Core {
             self.cancel_run_work(index);
             self.seam.stop(process_id, run_id, None, &self.events);
         }
-        self.evaluate();
     }
 
     /// Mark one Process and its enabled Dependencies, transitively, as

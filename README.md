@@ -227,6 +227,7 @@ Use these keys while the Process list has focus:
 | `j` / `k`, or arrow keys | Select a Process. |
 | `PageUp` / `PageDown` | Scroll the selected Process's output. |
 | `f` | Return the selected output to the live tail. |
+| `a` | Open Project actions. |
 | `s` | Start the selected Process. |
 | `S` | Start a Waiting Process once without checking its Dependencies. |
 | `x` | Stop the selected Process. |
@@ -244,6 +245,22 @@ Use these keys while the Process list has focus:
 `S` bypasses Dependencies for one Run only. It does not change the Project
 configuration or later Runs. Selecting a new Project Profile does not change
 active Processes until you apply the change with `R`.
+
+### Project actions
+
+Press `a` in the Process list, choose with arrows or `j`/`k`, and press
+`Enter`. Confirm when prompted with `y`. Escape or `q` cancels.
+
+- **Start Default** starts inactive autostart Processes and required Dependencies.
+- **Start All** also includes optional enabled Processes.
+- **Stop All** cancels retries and stops the Project while keeping Logs and the TUI open.
+- **Restart active Services** replaces enabled starting and running Services.
+  Waiting Processes and scheduled automatic retries keep their existing gates.
+- **Retry failed** retries inactive failures, including failed One-shots.
+
+Start, restart and retry honor the selected Profile and may start required
+Dependencies. Completed One-shots stay done. Use `r` on one to rerun it.
+These actions use the loaded configuration. Restart Stackhand to reread files.
 
 ### Reading Project health
 

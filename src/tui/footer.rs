@@ -39,6 +39,7 @@ pub(crate) enum VisibleAction {
     LifecycleRestart,
     OpenLifecycleMenu,
     OpenProfiles,
+    ProjectActions,
     /// Commit the edited prompt and open the other one.
     PromptSwitch,
     Quit,
@@ -657,6 +658,11 @@ fn append_process_list_controls(hints: &mut Vec<Hint>, view: ConsoleViewState) {
         return;
     }
     hints.push(Hint::text("j/k: select", Extra));
+    hints.push(Hint::action(
+        "a: Project",
+        VisibleAction::ProjectActions,
+        Useful,
+    ));
     if view.profile_changes_pending {
         hints.push(Hint::action(
             "R: apply profile",

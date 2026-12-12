@@ -60,6 +60,7 @@ pub(crate) struct ProjectUpdate {
 #[derive(Default)]
 pub(crate) struct ProjectInteraction {
     console: ConsoleInteraction,
+    panel: Panel,
     selected: usize,
     process_table: TableState,
     logs: Vec<ProcessLogs>,
@@ -302,6 +303,9 @@ impl ProjectInteraction {
         retained: &RetainedOutput,
         console_area: Rect,
     ) -> InputResult {
+        if let Some(result) = self.panel_input(&event) {
+            return result;
+        }
         if let Event::Key(key) = event
             && should_quit(
                 key,
@@ -333,6 +337,10 @@ impl ProjectInteraction {
                 crossterm::event::KeyModifiers::CONTROL | crossterm::event::KeyModifiers::ALT,
             )
         {
+            if !self.logs[self.selected].is_prompt_open() && key.code == KeyCode::Char('a') {
+                self.panel = Panel::Actions(0);
+                return InputResult::Changed;
+            }
             if matches!(key.code, KeyCode::Char('p') | KeyCode::Char('P'))
                 && self.profile_menu_available
             {
@@ -510,6 +518,7 @@ impl ProjectInteraction {
             VisibleAction::LifecycleRestart => {
                 KeyEvent::new(KeyCode::Char('r'), KeyModifiers::NONE)
             }
+            VisibleAction::ProjectActions => KeyEvent::new(KeyCode::Char('a'), KeyModifiers::NONE),
             VisibleAction::OpenProfiles => KeyEvent::new(KeyCode::Char('p'), KeyModifiers::NONE),
             VisibleAction::SearchEdit => KeyEvent::new(KeyCode::Char('f'), KeyModifiers::CONTROL),
             VisibleAction::FilterEdit => KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL),
@@ -631,3 +640,5 @@ fn mouse_result(changed: bool) -> InputResult {
 mod tests;
 
 mod mouse;
+mod panels;
+use panels::Panel;

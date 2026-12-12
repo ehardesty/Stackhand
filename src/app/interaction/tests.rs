@@ -652,3 +652,47 @@ fn logs_frame_reports_the_current_follow_state() {
     interaction.logs[0].scroll_page(20, 1);
     assert!(interaction.frame(&pane, &retained, 20).view.following);
 }
+
+#[test]
+fn project_confirmation_owns_input_and_quit_cancels_without_stopping_the_session() {
+    let snapshot = ProjectSnapshot {
+        base_profile_name: "base".into(),
+        selected_profile: None,
+        available_profiles: vec![],
+        processes: vec![process("api", crate::model::ProcessKind::Service, 0)],
+        now_ms: 0,
+        shutdown: None,
+    };
+    let mut ui = ProjectInteraction::default();
+    ui.update_project(&snapshot);
+    let logs = RetainedOutput::default();
+    for cancel in [true, false] {
+        for code in [
+            KeyCode::Char('a'),
+            KeyCode::Down,
+            KeyCode::Down,
+            KeyCode::Enter,
+            KeyCode::Char('x'),
+            KeyCode::Char(if cancel { 'q' } else { 'y' }),
+        ] {
+            let result = ui.route_input(
+                key(code),
+                1,
+                &SelectedPane::Logs(&logs),
+                &snapshot.processes[0],
+                &logs,
+                Rect::default(),
+            );
+            assert_ne!(result, InputResult::Quit);
+        }
+        let actions = ui.update_project(&snapshot).commands;
+        if cancel {
+            assert!(actions.is_empty());
+        } else {
+            assert_eq!(
+                actions,
+                [Command::Project(crate::supervisor::ProjectAction::StopAll)]
+            );
+        }
+    }
+}

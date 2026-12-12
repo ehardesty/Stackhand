@@ -36,6 +36,8 @@ mod liveness;
 mod preflight;
 mod probe;
 mod process_lifecycle;
+mod project_actions;
+pub use project_actions::ProjectAction;
 mod readiness;
 mod run_record;
 mod runtime;

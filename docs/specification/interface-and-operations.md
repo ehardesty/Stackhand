@@ -136,6 +136,7 @@ When the process list is focused:
 
 ```text
 ↑/↓ or j/k     select process
+a              Project actions (Enter to select, y to confirm when prompted)
 s              start selected
 S              start a Waiting Process without requiring Dependencies; shown only while Waiting
 x              stop selected
@@ -344,9 +345,10 @@ Stop-all suppresses automatic restarts for the action and drives desired state t
 
 ### 27.3 Restart all
 
-Restart-all should operate on Processes that are currently running or in
-startup/restart state. It should not unexpectedly start disabled or manually
-stopped optional Processes.
+Restart active Services replaces enabled starting and running Services.
+Required Dependencies may start. Pending automatic delays remain in force.
+Retry failed starts settled failures and resets their automatic retry budget.
+Project actions preserve successful One-shot results until an explicit rerun.
 
 `p` cycles the Project Profile. This selection has no immediate
 lifecycle effect. It changes Next Profiles only. It MUST NOT change Desired

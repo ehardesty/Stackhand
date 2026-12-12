@@ -420,6 +420,11 @@ impl ProcessLifecycle {
         self.blocked = Some(reason);
     }
 
+    pub(super) fn suppress_replacement(&mut self) {
+        self.desired = DesiredState::Stopped;
+        self.cleanup_purpose = self.cleanup_purpose.suppress_automatic_restart();
+    }
+
     /// Apply a manual Stop and return the Run that needs adapter cleanup.
     /// State-only stops return no Run, and repeated cleanup requests retain
     /// the same Run identity.

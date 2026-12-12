@@ -307,6 +307,9 @@ fn run_event_loop(
             if project.is_shutting_down() {
                 header.insert_str(0, "Project shutdown in progress · ");
             }
+            let dialog = interaction
+                .dialog(&snapshot)
+                .filter(|_| !project.is_shutting_down());
             let (process_table_state, profile_menu, visible_actions) = interaction.render_state();
             let rendered = screen.and_then(|screen| {
                 render_frame(
@@ -334,6 +337,7 @@ fn run_event_loop(
                     &list_title,
                     profile_menu,
                     visible_actions,
+                    dialog,
                 )
             });
             console_area = match rendered {
@@ -462,6 +466,7 @@ fn render_frame(
     process_list_title: &str,
     profile_menu: &mut ProjectProfileMenu,
     visible_actions: &mut VisibleActions,
+    dialog: Option<crate::tui::Dialog>,
 ) -> Result<(ratatui::layout::Rect, ratatui::layout::Rect)> {
     let mut pane = None;
     outer
@@ -480,6 +485,9 @@ fn render_frame(
                     visible_actions,
                 ),
             ));
+            if let Some(dialog) = dialog {
+                dialog.render(frame);
+            }
         })
         .map_err(|error| anyhow!("render failed: {error}"))?;
     pane.ok_or_else(|| anyhow!("the frame did not render"))

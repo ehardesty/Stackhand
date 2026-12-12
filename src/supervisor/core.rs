@@ -251,11 +251,8 @@ impl Core {
                 self.select_project_profile(profile.as_deref());
             }
             Command::RestartProfiledAutostart => self.restart_profiled_autostart(),
-            Command::StopAll => {
-                for index in 0..self.lifecycles.len() {
-                    self.stop_at(index);
-                }
-            }
+            Command::Project(action) => self.project_action(action),
+            Command::StopAll => self.project_action(super::ProjectAction::StopAll),
             Command::Shutdown { deadline } => self.begin_shutdown(deadline),
             Command::Restart(name) => {
                 if let Some(index) = self.project.process_index(&name) {
@@ -391,7 +388,7 @@ impl Core {
         }
     }
 
-    fn stop_at(&mut self, index: usize) {
+    pub(super) fn stop_at(&mut self, index: usize) {
         let Some((process_id, run_id)) = self.lifecycles[index].request_stop() else {
             return;
         };

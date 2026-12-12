@@ -14,6 +14,7 @@ pub enum Command {
     /// Rerun one enabled One-shot; a no-op for every other Process.
     Rerun(String),
     StartAutostart,
+    Project(super::ProjectAction),
     /// Select the next Project Profile without changing current Runs.
     SelectNextProcessProfile,
     /// Select one exact Project Profile without changing current Runs. `None`
