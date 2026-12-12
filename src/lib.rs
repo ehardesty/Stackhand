@@ -31,9 +31,9 @@ mod worker_handle;
 
 pub use app::{
     SessionExit, run_discovered_project, run_discovered_project_with_profile, run_project,
-    run_project_cli_session, run_project_session, run_project_with_profile,
+    run_project_cli_session, run_project_session, run_project_with_profile, run_selected_project,
 };
 pub use config::{
-    EffectiveProjectView, ResolutionSources, show_project, validate_project,
+    EffectiveProjectView, ProjectSelection, ResolutionSources, show_project, validate_project,
     validate_project_sources, validate_project_with_profile,
 };

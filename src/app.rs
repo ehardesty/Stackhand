@@ -96,15 +96,23 @@ pub fn run_project_cli_session(
     profile: Option<&str>,
     autostart: bool,
 ) -> Result<SessionExit> {
-    let request = match config_path {
-        Some(path) => crate::config::ResolutionRequest::explicit_with_profile(
-            path,
-            profile.map(str::to_owned),
-        ),
-        None => crate::config::ResolutionRequest::discover_with_profile(profile.map(str::to_owned)),
-    };
-    let resolution =
-        crate::config::resolve(request).map_err(|error| anyhow!("configuration error: {error}"))?;
+    run_selected_project(
+        &crate::config::ProjectSelection {
+            path: config_path.map(Path::to_path_buf),
+            profile: profile.map(str::to_owned),
+            override_path: None,
+        },
+        autostart,
+    )
+}
+
+pub fn run_selected_project(
+    selection: &crate::config::ProjectSelection,
+    autostart: bool,
+) -> Result<SessionExit> {
+    let resolution = selection
+        .resolve()
+        .map_err(|error| anyhow!("configuration error: {error}"))?;
     session::require_interactive_terminal()?;
     let signals = SessionSignals::install()?;
     let stop = SessionStop::default();

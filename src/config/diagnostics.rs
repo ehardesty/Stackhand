@@ -32,12 +32,8 @@ pub(super) fn format_merged_yaml_error(
     )
 }
 
-pub(super) fn format_local_yaml_error(path: &Path, error: &serde_yaml::Error) -> String {
-    format_yaml_error_for_source(
-        error,
-        format!("invalid local override '{}'", path.display()),
-        true,
-    )
+pub(super) fn format_local_yaml_error(source: &str, error: &serde_yaml::Error) -> String {
+    format_yaml_error_for_source(error, format!("invalid {source}"), true)
 }
 
 fn format_yaml_error_for_source(

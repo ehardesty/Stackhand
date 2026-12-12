@@ -362,3 +362,19 @@ processes:
 ```
 
 The local file can omit `version`. If it includes `version`, the value must be `1`. Maps merge, scalar values replace, lists replace, and `null` removes a field. Environment `null` values remove individual variables.
+
+### Choose an override
+
+Use `--override FILE` once to select a required override instead of automatic
+local discovery. The option works with a discovered or explicit base Project.
+
+```sh
+stackhand --override configs/checkout.yaml
+stackhand config validate stackhand.yaml --override configs/checkout.yaml
+stackhand config show --override=configs/checkout.yaml --profile dev
+```
+
+Resolve the filename from the invoking directory. Paths inside both files
+remain relative to the base Project directory. The selected file must differ
+from the base. A missing file fails resolution. The selected override replaces
+any personal override, and Process Profiles apply after the merge.

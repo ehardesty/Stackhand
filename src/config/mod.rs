@@ -49,173 +49,18 @@ const MAX_EXIT_CODE: i32 = 255;
 pub const BASE_FILE_NAME: &str = "stackhand.yaml";
 pub const LOCAL_FILE_NAME: &str = "stackhand.local.yaml";
 
-/// One request to resolve a Project before the Supervisor starts.
-#[derive(Clone, Debug)]
-pub enum ResolutionRequest {
-    /// Use exactly this Project path. No base-file discovery is performed.
-    Explicit {
-        path: PathBuf,
-        profile: Option<String>,
-    },
-    /// Search for the nearest base file. `None` starts at the current
-    /// directory; `Some` is useful for deterministic callers and tests.
-    Discover {
-        start_dir: Option<PathBuf>,
-        profile: Option<String>,
-    },
-}
-
-impl ResolutionRequest {
-    pub fn explicit(path: impl Into<PathBuf>) -> Self {
-        Self::Explicit {
-            path: path.into(),
-            profile: None,
-        }
-    }
-
-    pub fn explicit_with_profile(path: impl Into<PathBuf>, profile: Option<String>) -> Self {
-        Self::Explicit {
-            path: path.into(),
-            profile,
-        }
-    }
-
-    pub fn discover_with_profile(profile: Option<String>) -> Self {
-        Self::Discover {
-            start_dir: None,
-            profile,
-        }
-    }
-
-    #[cfg(test)]
-    pub fn discover_from(path: impl Into<PathBuf>) -> Self {
-        Self::Discover {
-            start_dir: Some(path.into()),
-            profile: None,
-        }
-    }
-}
-
-/// The source information selected during one Project resolution.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ResolutionSources {
-    pub base: PathBuf,
-    pub profile: Option<String>,
-    pub local: Option<PathBuf>,
-}
-
-/// One validated Project and the source summary that produced it.
-#[derive(Debug)]
-pub struct ProjectResolution {
-    project: EffectiveProject,
-    pub sources: ResolutionSources,
-}
-
-impl ProjectResolution {
-    #[allow(dead_code)]
-    pub fn project(&self) -> &EffectiveProject {
-        &self.project
-    }
-
-    pub fn into_project(self) -> EffectiveProject {
-        self.project
-    }
-}
-
-/// Resolve and validate one Project before any Process starts.
-pub fn resolve(request: ResolutionRequest) -> Result<ProjectResolution, ConfigError> {
-    let (base, profile, local) = match request {
-        ResolutionRequest::Explicit { path, profile } => (
-            paths::absolute_normalized(&path)
-                .with_context(|| format!("could not resolve Project path {}", path.display()))
-                .map_err(config_error)?,
-            profile,
-            None,
-        ),
-        ResolutionRequest::Discover { start_dir, profile } => {
-            let base = discover_base(start_dir.as_deref())?;
-            let local = discover_local_override(&base);
-            (base, profile, local)
-        }
-    };
-    let project = load_file_with_local(&base, profile.as_deref(), local.as_deref())?;
-    Ok(ProjectResolution {
-        project,
-        sources: ResolutionSources {
-            base,
-            profile,
-            local,
-        },
-    })
-}
-
-/// Load and validate the Project at `path` through the shared resolver.
-/// Relative working directories resolve from the configuration file's
-/// directory.
-#[allow(dead_code)]
-pub fn load(path: &Path) -> Result<EffectiveProject, ConfigError> {
-    resolve(ResolutionRequest::explicit(path)).map(ProjectResolution::into_project)
-}
-
-/// Resolve and validate a Project without starting the Supervisor. When no
-/// path is provided, use the nearest discovered base file.
-pub fn validate_project(explicit_path: Option<&Path>) -> Result<PathBuf, ConfigError> {
-    validate_project_with_profile(explicit_path, None)
-}
-
-/// Resolve and validate a Project with one explicitly selected profile.
-pub fn validate_project_with_profile(
-    explicit_path: Option<&Path>,
-    profile: Option<&str>,
-) -> Result<PathBuf, ConfigError> {
-    validate_project_sources(explicit_path, profile).map(|sources| sources.base)
-}
-
-/// Resolve and validate a Project, returning its selected sources.
-pub fn validate_project_sources(
-    explicit_path: Option<&Path>,
-    profile: Option<&str>,
-) -> Result<ResolutionSources, ConfigError> {
-    resolve(resolution_request(explicit_path, profile)).map(|resolution| resolution.sources)
-}
-
-/// The source summary and redacted normalized YAML for one resolved Project.
-#[derive(Debug)]
-pub struct EffectiveProjectView {
-    pub sources: ResolutionSources,
-    pub yaml: String,
-}
-
-/// Resolve one Project and render the effective canonical configuration
-/// without starting the Supervisor or any Process.
-pub fn show_project(
-    explicit_path: Option<&Path>,
-    profile: Option<&str>,
-) -> Result<EffectiveProjectView, ConfigError> {
-    let resolution = resolve(resolution_request(explicit_path, profile))?;
-    let yaml = show::render(&resolution.project)?;
-    Ok(EffectiveProjectView {
-        sources: resolution.sources,
-        yaml,
-    })
-}
-
-fn resolution_request(explicit_path: Option<&Path>, profile: Option<&str>) -> ResolutionRequest {
-    explicit_path.map_or_else(
-        || ResolutionRequest::discover_with_profile(profile.map(str::to_owned)),
-        |path| ResolutionRequest::explicit_with_profile(path, profile.map(str::to_owned)),
-    )
-}
-
+mod selection;
+pub use selection::*;
 #[cfg(test)]
 fn load_file(path: &Path, profile: Option<&str>) -> Result<EffectiveProject, ConfigError> {
-    load_file_with_local(path, profile, None)
+    load_file_with_local(path, profile, None, false)
 }
 
 fn load_file_with_local(
     path: &Path,
     profile: Option<&str>,
     local_path: Option<&Path>,
+    explicit_override: bool,
 ) -> Result<EffectiveProject, ConfigError> {
     let base_dir = path.parent().unwrap_or(Path::new("."));
     let base_source = format!("base Project '{}'", path.display());
@@ -240,13 +85,19 @@ fn load_file_with_local(
     validate_shapes(&document, &base_source)?;
     let mut last_layer = base_source.clone();
     let effective_text = if let Some(local_path) = local_path {
-        let local_source = format!("local override '{}'", local_path.display());
+        let kind = if explicit_override {
+            "explicit override"
+        } else {
+            "local override"
+        };
+        let local_source = format!("{kind} '{}'", local_path.display());
         let local_text = std::fs::read_to_string(local_path)
             .with_context(|| format!("could not read {local_source}"))
             .map_err(config_error)?;
         let local_document: Value = serde_yaml::from_str(&local_text).map_err(|error| {
             config_error(anyhow::anyhow!(diagnostics::format_local_yaml_error(
-                local_path, &error
+                &local_source,
+                &error
             )))
         })?;
         if let Some(processes) = local_document
@@ -556,36 +407,6 @@ fn read_version(document: &Value) -> Result<u64, ConfigError> {
     serde_yaml::from_value(version.clone()).map_err(|error| ConfigError {
         message: format!("configuration version must be an unsigned integer: {error}"),
     })
-}
-
-fn discover_local_override(base: &Path) -> Option<PathBuf> {
-    let candidate = base.parent()?.join(LOCAL_FILE_NAME);
-    candidate.is_file().then_some(candidate)
-}
-
-fn discover_base(start_dir: Option<&Path>) -> Result<PathBuf, ConfigError> {
-    let starting_path = match start_dir {
-        Some(path) => paths::absolute_normalized(path),
-        None => std::env::current_dir()
-            .map(paths::normalize)
-            .map_err(Into::into),
-    }
-    .with_context(|| "could not determine the Project discovery directory")
-    .map_err(config_error)?;
-    let mut directory = starting_path.clone();
-    loop {
-        let candidate = directory.join(BASE_FILE_NAME);
-        if candidate.is_file() {
-            return Ok(candidate);
-        }
-        if !directory.pop() {
-            break;
-        }
-    }
-    Err(config_error(anyhow::anyhow!(
-        "could not find {BASE_FILE_NAME} from starting directory '{}'; checked that directory and each parent",
-        starting_path.display()
-    )))
 }
 
 fn config_error(error: anyhow::Error) -> ConfigError {

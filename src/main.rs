@@ -1,3 +1,4 @@
+use stackhand::ProjectSelection;
 use std::ffi::OsString;
 use std::path::PathBuf;
 
@@ -16,17 +17,12 @@ fn main() -> std::process::ExitCode {
 fn run() -> Result<std::process::ExitCode> {
     let mode = parse_mode(std::env::args_os().skip(1))?;
     if let Mode::Project {
-        path,
-        profile,
+        selection,
         no_autostart,
     } = mode
     {
-        return stackhand::run_project_cli_session(
-            path.as_deref(),
-            profile.as_deref(),
-            !no_autostart,
-        )
-        .map(|exit| exit.exit_code());
+        return stackhand::run_selected_project(&selection, !no_autostart)
+            .map(|exit| exit.exit_code());
     }
     run_noninteractive(mode)?;
     Ok(std::process::ExitCode::SUCCESS)
@@ -35,15 +31,17 @@ fn run() -> Result<std::process::ExitCode> {
 fn run_noninteractive(mode: Mode) -> Result<()> {
     match mode {
         Mode::Project { .. } => unreachable!("interactive mode handled before dispatch"),
-        Mode::ConfigValidate { path, profile } => {
-            let sources = stackhand::validate_project_sources(path.as_deref(), profile.as_deref())
+        Mode::ConfigValidate(selection) => {
+            let sources = selection
+                .validate()
                 .map_err(|error| anyhow!("configuration error: {error}"))?;
             println!("Project configuration is valid:");
             print_sources(&sources);
             Ok(())
         }
-        Mode::ConfigShow { path, profile } => {
-            let view = stackhand::show_project(path.as_deref(), profile.as_deref())
+        Mode::ConfigShow(selection) => {
+            let view = selection
+                .show()
                 .map_err(|error| anyhow!("configuration error: {error}"))?;
             println!("Project sources (precedence order):");
             print_sources(&view.sources);
@@ -69,18 +67,11 @@ fn run_noninteractive(mode: Mode) -> Result<()> {
 #[derive(Debug)]
 enum Mode {
     Project {
-        path: Option<PathBuf>,
-        profile: Option<String>,
+        selection: ProjectSelection,
         no_autostart: bool,
     },
-    ConfigValidate {
-        path: Option<PathBuf>,
-        profile: Option<String>,
-    },
-    ConfigShow {
-        path: Option<PathBuf>,
-        profile: Option<String>,
-    },
+    ConfigValidate(ProjectSelection),
+    ConfigShow(ProjectSelection),
     FixtureProject {
         path: Option<PathBuf>,
         profile: Option<String>,
@@ -98,8 +89,7 @@ enum Mode {
 fn parse_mode(mut args: impl Iterator<Item = OsString>) -> Result<Mode> {
     let Some(first) = args.next() else {
         return Ok(Mode::Project {
-            path: None,
-            profile: None,
+            selection: ProjectSelection::default(),
             no_autostart: false,
         });
     };
@@ -107,19 +97,22 @@ fn parse_mode(mut args: impl Iterator<Item = OsString>) -> Result<Mode> {
     if first == "config" {
         let command = args.next().context("config requires a subcommand")?;
         if command == "validate" {
-            let (path, profile, _) = parse_path_and_profile(args.collect(), "config validate")?;
-            return Ok(Mode::ConfigValidate { path, profile });
+            let (selection, _) = parse_options(args.collect(), "config validate")?;
+            return Ok(Mode::ConfigValidate(selection));
         }
         if command == "show" {
-            let (path, profile, _) = parse_path_and_profile(args.collect(), "config show")?;
-            return Ok(Mode::ConfigShow { path, profile });
+            let (selection, _) = parse_options(args.collect(), "config show")?;
+            return Ok(Mode::ConfigShow(selection));
         }
         bail!("unknown config command: {}", command.to_string_lossy());
     }
 
     if first == "--fixture-project" {
-        let (path, profile, _) = parse_path_and_profile(args.collect(), "--fixture-project")?;
-        return Ok(Mode::FixtureProject { path, profile });
+        let (selection, _) = parse_options(args.collect(), "--fixture-project")?;
+        return Ok(Mode::FixtureProject {
+            path: selection.path,
+            profile: selection.profile,
+        });
     }
 
     if first == "--fixture-rendering" {
@@ -170,10 +163,9 @@ fn parse_mode(mut args: impl Iterator<Item = OsString>) -> Result<Mode> {
 
     let mut project_arguments = vec![first];
     project_arguments.extend(args);
-    let (path, profile, no_autostart) = parse_path_and_profile(project_arguments, "Project")?;
+    let (selection, no_autostart) = parse_options(project_arguments, "Project")?;
     Ok(Mode::Project {
-        path,
-        profile,
+        selection,
         no_autostart,
     })
 }
@@ -189,10 +181,8 @@ fn zero_argument_mode(
     Ok(mode)
 }
 
-fn parse_path_and_profile(
-    arguments: Vec<OsString>,
-    context: &str,
-) -> Result<(Option<PathBuf>, Option<String>, bool)> {
+fn parse_options(arguments: Vec<OsString>, context: &str) -> Result<(ProjectSelection, bool)> {
+    let mut override_path = None;
     let mut path = None;
     let mut profile = None;
     let mut no_autostart = false;
@@ -201,6 +191,35 @@ fn parse_path_and_profile(
         if argument == "--no-autostart" && context == "Project" {
             no_autostart = true;
             continue;
+        }
+        if context != "--fixture-project" {
+            let prefix = "--override=";
+            let inline = argument.as_encoded_bytes().starts_with(prefix.as_bytes());
+            if argument == "--override" || inline {
+                let value = if inline {
+                    #[cfg(unix)]
+                    {
+                        use std::os::unix::ffi::OsStringExt;
+                        Some(OsString::from_vec(
+                            argument.into_vec().split_off(prefix.len()),
+                        ))
+                    }
+                    #[cfg(not(unix))]
+                    argument
+                        .to_str()
+                        .map(|arg| OsString::from(&arg[prefix.len()..]))
+                } else {
+                    arguments
+                        .next()
+                        .filter(|v| !v.as_encoded_bytes().starts_with(b"--"))
+                }
+                .filter(|v| !v.is_empty())
+                .context("--override requires a file path")?;
+                if override_path.replace(PathBuf::from(value)).is_some() {
+                    bail!("--override can be specified only once");
+                }
+                continue;
+            }
         }
         if argument == "--profile" {
             let value = arguments
@@ -224,7 +243,14 @@ fn parse_path_and_profile(
         }
         path = Some(PathBuf::from(argument));
     }
-    Ok((path, profile, no_autostart))
+    Ok((
+        ProjectSelection {
+            path,
+            profile,
+            override_path,
+        },
+        no_autostart,
+    ))
 }
 
 fn set_profile(selected: &mut Option<String>, profile: String) -> Result<()> {
@@ -237,7 +263,12 @@ fn set_profile(selected: &mut Option<String>, profile: String) -> Result<()> {
 fn print_sources(sources: &stackhand::ResolutionSources) {
     println!("  base: {}", sources.base.display());
     if let Some(local) = &sources.local {
-        println!("  local override: {}", local.display());
+        let kind = if sources.explicit_override {
+            "explicit"
+        } else {
+            "local"
+        };
+        println!("  {kind} override: {}", local.display());
     }
     if let Some(profile) = &sources.profile {
         println!("  profile: {profile}");
@@ -266,7 +297,7 @@ mod tests {
         ] {
             let mode = parse_mode(arguments.into_iter().map(OsString::from)).unwrap();
             assert!(
-                matches!(mode, Mode::Project { path: Some(path), profile: Some(profile), no_autostart: true }
+                matches!(mode, Mode::Project { selection: ProjectSelection { path: Some(path), profile: Some(profile), .. }, no_autostart: true }
                 if path == std::path::Path::new("project.yaml") && profile == "local")
             );
         }
@@ -274,8 +305,11 @@ mod tests {
         assert!(matches!(
             mode,
             Mode::Project {
-                path: None,
-                profile: None,
+                selection: ProjectSelection {
+                    path: None,
+                    profile: None,
+                    ..
+                },
                 no_autostart: true
             }
         ));

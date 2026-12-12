@@ -294,3 +294,65 @@ fn config_show_uses_the_same_resolution_failure_as_config_validate() {
 
     fs::remove_dir_all(root).ok();
 }
+
+#[test]
+fn selected_override_excludes_personal_settings_and_keeps_base_paths() {
+    let root = unique_directory("chosen");
+    let nested = root.join("configs");
+    fs::create_dir(&nested).unwrap();
+    fs::write(
+        root.join("stackhand.yaml"),
+        "version: 1\nprocesses:\n  web:\n    command: [echo, base]\n",
+    )
+    .unwrap();
+    fs::write(
+        root.join("stackhand.local.yaml"),
+        "invalid: local-file-must-be-ignored",
+    )
+    .unwrap();
+    fs::write(root.join("required.env"), "PRESENT=1\n").unwrap();
+    fs::write(nested.join("work.yaml"), "processes:\n  web:\n    env_files: [required.env]\n    profiles:\n      custom: {command: [echo, chosen]}\n").unwrap();
+    for args in [
+        vec!["--override", "work.yaml"],
+        vec!["../stackhand.yaml", "--override=work.yaml"],
+    ] {
+        let output = Command::cargo_bin("stackhand")
+            .unwrap()
+            .current_dir(&nested)
+            .args(["config", "show", "--profile", "custom"])
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{:?}", output);
+        let yaml = effective_yaml(&output);
+        assert_eq!(yaml["processes"]["web"]["command"][1], "chosen");
+        assert_eq!(
+            yaml["processes"]["web"]["environment"]["PRESENT"],
+            "<redacted>"
+        );
+    }
+    for (args, reason) in [
+        (
+            vec!["--override", "missing.yaml"],
+            "could not read explicit override",
+        ),
+        (
+            vec!["--override", "../stackhand.yaml"],
+            "cannot select the base",
+        ),
+        (
+            vec!["--override", "work.yaml", "--override=work.yaml"],
+            "only once",
+        ),
+    ] {
+        Command::cargo_bin("stackhand")
+            .unwrap()
+            .current_dir(&nested)
+            .args(["config", "validate"])
+            .args(args)
+            .assert()
+            .failure()
+            .stderr(predicates::str::contains(reason));
+    }
+    fs::remove_dir_all(root).unwrap();
+}

@@ -183,7 +183,9 @@ values and manual start actions (including Dependencies) still work normally.
 
 When Stackhand discovers a Project, it also loads `stackhand.local.yaml` from
 the same directory if that file exists. An explicit Project path does not load
-the local override.
+the local override. With either form, `--override configs/checkout.yaml`
+selects one required override in place of the personal file. Use the same
+option when checking the configuration.
 
 Check configuration without starting Processes:
 

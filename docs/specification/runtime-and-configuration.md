@@ -327,9 +327,11 @@ processes.local.yaml
 
 ### 14.2 File discovery
 
-When the user supplies an explicit configuration path, the CLI uses only that base file. Otherwise, it searches the current directory and then each parent directory, stopping at the first directory that contains the base filename. It then loads `stackhand.local.yaml`, when present, only from that same directory. It does not search child directories, parent directories, the home directory, or the current working directory for another override. Validation reports the selected source paths in precedence order.
+An explicit Project path disables automatic override discovery. Without a Project path, the CLI searches the current directory and then each parent directory, stopping at the first directory that contains the base filename. It then loads `stackhand.local.yaml`, when present, only from that same directory. It does not search child directories, parent directories, the home directory, or the current working directory for another override. Validation reports the selected source paths in precedence order.
 
-Relative paths are resolved against the directory containing the base configuration file, not the process's current shell directory.
+One `--override FILE` selects a required override relative to the invoking directory
+and skips local override discovery. Paths inside both files resolve against the
+base configuration directory.
 
 ### 14.3 Merge precedence
 
@@ -337,8 +339,7 @@ Effective configuration is produced in this order:
 
 ```text
 base configuration
-  < local override
-  < explicit CLI overrides
+  < one override (explicit --override FILE or discovered local override)
 ```
 
 The resolver builds the effective base Project and every selectable Project
