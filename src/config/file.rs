@@ -31,6 +31,8 @@ pub(super) enum EnvFileEntry {
 #[serde(deny_unknown_fields)]
 pub(super) struct ConfigFile {
     pub(super) version: u64,
+    #[serde(default)]
+    pub(super) variables: BTreeMap<String, super::variables::Declaration>,
     pub(super) base_profile_name: Option<String>,
     pub(super) env_files: Option<Vec<EnvFileEntry>>,
     pub(super) profiles: Option<BTreeMap<String, ProjectProfileFile>>,

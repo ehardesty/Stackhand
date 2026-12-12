@@ -66,6 +66,46 @@ is skipped, including a dangling symlink. A directory at that path, malformed
 assignment or invalid UTF-8 still fails validation. Restart Stackhand to pick
 up a file created after launch. Keep required isolation settings in required files.
 
+## Project variables
+
+Declare public values once. An override merges declaration fields.
+Use `default: null` to drop an inherited default. Existing literal uses of
+`${vars.` in supported fields must escape the prefix as `$${vars.` now.
+A `from_env` declaration reads only the selected Project environment files.
+An absent or empty assignment uses the default. Without a default it fails
+validation. Every Project Profile must resolve all declarations.
+
+```yaml
+version: 1
+env_files: [{path: ports.env, optional: true}]
+variables:
+  port: {from_env: API_PORT, default: 5000}
+  host: localhost
+processes:
+  api:
+    command: [server, --port, "${vars.port}"]
+    ready:
+      tcp: {host: "${vars.host}", port: "${vars.port}"}
+  web:
+    command: [web]
+    environment:
+      API_URL: "http://${vars.host}:${vars.port}"
+```
+
+Names use ASCII letters, digits and underscores with a letter or underscore
+first. Values and defaults are strings or integers. Project variables never
+read the launcher environment, Process files or inline environment. They
+are public. Keep credentials out of them because command arguments, URLs
+and diagnostics can reveal their values.
+
+Use `${vars.NAME}` in direct command arguments, inline environment values,
+TCP hosts and ports, HTTP URLs and exec check arguments and environment.
+Programs, paths, shell expressions, log patterns and file contents stay
+literal. Use `$${vars.NAME}` for a literal reference in an expanded field.
+Substitution preserves argument boundaries and never interprets a value
+as YAML or another reference. Unknown references and out-of-range ports
+fail before startup. Expanded fields have a 1 MiB limit.
+
 ## Output history
 
 `settings.output` controls two in-memory representations. Terminal scrollback

@@ -210,7 +210,7 @@ fn strip_export_prefix(line: &str) -> &str {
     }
 }
 
-fn validate_key(key: &str) -> Result<(), String> {
+pub(super) fn validate_key(key: &str) -> Result<(), String> {
     let mut characters = key.chars();
     let Some(first) = characters.next() else {
         return Err("environment key must not be empty".to_string());

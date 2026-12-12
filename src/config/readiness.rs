@@ -163,12 +163,17 @@ fn build_leaf(
             if tcp.host.is_empty() {
                 return fail("tcp host must not be empty".to_string());
             }
-            if tcp.port == 0 {
+            let Some(port) = tcp
+                .port
+                .as_u64()
+                .and_then(|p| u16::try_from(p).ok())
+                .filter(|p| *p != 0)
+            else {
                 return fail("tcp port must be between 1 and 65535".to_string());
-            }
+            };
             ReadinessProbe::Tcp {
                 host: tcp.host.clone(),
-                port: tcp.port,
+                port,
             }
         }
         (None, Some(http), None, None) => {
@@ -483,7 +488,7 @@ pub(super) struct ReadinessFile {
 #[serde(deny_unknown_fields)]
 pub(super) struct TcpProbeFile {
     host: String,
-    port: u16,
+    port: serde_yaml::Value,
 }
 
 #[derive(Deserialize)]

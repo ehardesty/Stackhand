@@ -525,16 +525,11 @@ Environment values must not be printed indiscriminately in normal diagnostics.
 
 ### 15.7 Variable interpolation
 
-Avoid a large templating language. If `${VAR}` interpolation is supported, define exactly:
-
-- which fields are interpolated;
-- whether interpolation uses the launcher environment or merged project environment;
-- how missing variables behave;
-- how literal dollar signs are escaped.
-
-Interpolation is optional; relying on shell commands or explicit environment values is acceptable when it keeps the schema clearer.
-
----
+Only declared public Project variables may be referenced as `${vars.NAME}`.
+The [configuration reference](../configuration.md#project-variables) defines
+the field allowlist, escaping and default behavior. Expansion uses the selected
+Project environment files and preserves argument boundaries. Shell expressions
+and environment files stay literal.
 
 ## 16. Project and Process Profiles
 

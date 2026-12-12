@@ -4,6 +4,9 @@ Stackhand supervises the commands that make up a local development project. This
 
 ## Language
 
+**Project variable**:
+A public value declared in Project configuration and substituted into supported fields during resolution. It can use a Project environment file and a fallback.
+
 **Process**:
 A configured item that Stackhand supervises as a service or one-shot command.
 _Avoid_: Resource, task

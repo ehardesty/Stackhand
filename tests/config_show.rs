@@ -356,3 +356,59 @@ fn selected_override_excludes_personal_settings_and_keeps_base_paths() {
     }
     fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn declared_variables_follow_project_files_without_reparsing_arguments() {
+    let root = unique_directory("variables");
+    fs::write(
+        root.join("stackhand.yaml"),
+        r#"
+version: 1
+variables:
+  port: {from_env: API_PORT, default: 5000}
+  literal: 'two words ${vars.port}'
+profiles:
+  work: {env_files: [work.env]}
+processes:
+  api:
+    command: [echo, '${vars.port}', '${vars.literal}', '$${vars.port}']
+    ready:
+      all:
+        - tcp: {host: localhost, port: '${vars.port}'}
+        - http: {url: 'http://localhost:${vars.port}/health'}
+    profiles:
+      work:
+        command: [echo, 'api=${vars.port}']
+  shell:
+    shell: 'echo ${vars.port}'
+"#,
+    )
+    .unwrap();
+    fs::write(
+        root.join("work.env"),
+        "API_PORT=9123\nOTHER=private-never-display-783\n",
+    )
+    .unwrap();
+    let base = effective_yaml(&run_show(&root, None, None));
+    let api = &base["processes"]["api"];
+    assert_eq!(api["command"][1], "5000");
+    assert_eq!(api["command"][2], "two words ${vars.port}");
+    assert_eq!(api["command"][3], "${vars.port}");
+    assert_eq!(base["processes"]["shell"]["shell"], "echo ${vars.port}");
+    let output = run_show(&root, None, Some("work"));
+    assert!(!String::from_utf8_lossy(&output.stdout).contains("private-never-display-783"));
+    let work = effective_yaml(&output);
+    let api = &work["processes"]["api"];
+    assert_eq!(api["command"][1], "api=9123");
+    assert_eq!(api["ready"]["all"][0]["tcp"]["port"], 9123);
+    assert_eq!(
+        api["ready"]["all"][1]["http"]["url"],
+        "http://localhost:9123/health"
+    );
+    fs::write(root.join("work.env"), "API_PORT=65536\n").unwrap();
+    let invalid = run_show(&root, None, None);
+    assert!(!invalid.status.success());
+    assert!(String::from_utf8_lossy(&invalid.stderr).contains("tcp.port"));
+    assert!(String::from_utf8_lossy(&invalid.stderr).contains("Project Profile 'work'"));
+    fs::remove_dir_all(root).unwrap();
+}
