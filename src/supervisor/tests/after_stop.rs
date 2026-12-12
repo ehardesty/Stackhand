@@ -227,3 +227,24 @@ fn rerun_during_cleanup_preserves_the_first_success_and_defers_the_next_run() {
     assert_eq!(project.lines(), "run\nhook\nrun\nhook\n");
     s.stop_task();
 }
+
+#[test]
+fn plain_pipe_drains_its_unterminated_tail_before_the_end_marker() {
+    let project = Project::new("    kind: one-shot\n    shell: 'printf final-tail'");
+    let (s, _, outputs) = supervisor::start(project.load()).unwrap();
+    s.command(Command::StartAutostart);
+    wait(&s, |snap| snap.processes[0].lifecycle == Lifecycle::Done);
+    let log = outputs.for_process(0).unwrap().snapshot();
+    let chunks = log.chunks.iter().collect::<Vec<_>>();
+    assert!(matches!(
+        chunks.last(),
+        Some(RetainedChunk::Marker {
+            kind: crate::output::MarkerKind::End,
+            ..
+        })
+    ));
+    assert!(
+        matches!(chunks.get(chunks.len()-2),Some(RetainedChunk::Data{text,..}) if text.trim()=="final-tail")
+    );
+    s.stop_task();
+}

@@ -265,7 +265,7 @@ These actions use the loaded configuration. Restart Stackhand to reread files.
 ### Reading Project health
 
 The Process list's bottom border summarizes the Project. ▲ and ▼ count
-problems above and below the visible rows. A running Service can become
+Failed, Not Ready, Unhealthy and Restarting Processes outside the visible rows. A running Service can become
 **Not Ready** and block new starts while existing dependents keep running.
 **Unhealthy** takes precedence when liveness also fails. Restart delays
 count down in seconds. Logs mark each finished Run after cleanup, with its

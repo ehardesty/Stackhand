@@ -199,7 +199,9 @@ pub(super) fn status_label(p: &ProcessSnapshot) -> String {
 }
 
 fn timed_status(p: &ProcessSnapshot, now: u64) -> String {
-    if let Some(backoff) = &p.restart_backoff {
+    if row_state(p) == RowState::Restarting
+        && let Some(backoff) = &p.restart_backoff
+    {
         let seconds = backoff
             .next_attempt_at_ms
             .saturating_sub(now)
@@ -210,7 +212,7 @@ fn timed_status(p: &ProcessSnapshot, now: u64) -> String {
             format!("Restarting in {seconds}s")
         };
     }
-    if p.lifecycle == Lifecycle::Starting
+    if row_state(p) == RowState::Starting
         && let Some(check) = &p.readiness
     {
         return format!("Starting · {}", format_age(check.startup_elapsed_ms));
@@ -248,7 +250,9 @@ pub(super) fn selected_header(process: &ProcessSnapshot, now_ms: u64) -> String 
             budget.automatic_retries_used, budget.max_restarts
         ));
     }
-    if let Some(started_at_ms) = process.run_started_at_ms {
+    if let Some(started_at_ms) = process.run_started_at_ms
+        && !(row_state(process) == RowState::Starting && process.readiness.is_some())
+    {
         let age_ms = now_ms.saturating_sub(started_at_ms);
         header.push_str(&format!(" · {}", format_age(age_ms)));
     }

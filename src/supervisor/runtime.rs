@@ -107,6 +107,8 @@ impl RunSeam for RealRunSeam {
         let elapsed = run.ended_at_ms.saturating_sub(run.started_at_ms);
         let duration = if elapsed < 1000 {
             format!("{elapsed}ms")
+        } else if elapsed >= 60000 {
+            format!("{}m{}s", elapsed / 60000, elapsed / 1000 % 60)
         } else {
             format!("{}s", elapsed / 1000)
         };

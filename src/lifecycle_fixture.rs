@@ -391,8 +391,12 @@ pub(crate) fn prove_rerun(
         .chunks
         .iter()
         .filter_map(|chunk| match chunk {
-            RetainedChunk::Marker { run_id, .. } => Some(*run_id),
-            RetainedChunk::Data { .. } => None,
+            RetainedChunk::Marker {
+                run_id,
+                kind: crate::output::MarkerKind::Start,
+                ..
+            } => Some(*run_id),
+            _ => None,
         })
         .collect();
     assert!(

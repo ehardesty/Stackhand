@@ -155,7 +155,7 @@ fn wait_for_retained_text(
     loop {
         let snapshot = module.snapshot();
         let marker_present = snapshot.chunks.iter().any(|chunk| {
-            matches!(chunk, crate::supervisor::RetainedChunk::Marker { run_id: marked, .. } if *marked == run_id)
+            matches!(chunk, crate::supervisor::RetainedChunk::Marker { run_id: marked,kind:crate::output::MarkerKind::Start, .. } if *marked == run_id)
         });
         let proof_present = snapshot.chunks.iter().any(|chunk| {
             matches!(
