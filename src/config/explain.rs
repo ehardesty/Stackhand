@@ -71,6 +71,7 @@ impl<'a> Trace<'a> {
             "ready",
             "liveness",
             "terminal",
+            "hooks",
             "restart",
             "env_files",
             "success_exit_codes",

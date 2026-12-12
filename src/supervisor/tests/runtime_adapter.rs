@@ -22,6 +22,7 @@ impl ProbeSeam for NoProbes {
 
 fn one_shot_project(command: CommandForm) -> EffectiveProject {
     EffectiveProject::new(vec![ProcessSpec {
+        after_stop: None,
         name: "setup".to_string(),
         kind: ProcessKind::OneShot,
         enabled: Enabled::Yes,
@@ -75,6 +76,7 @@ fn log_intent(program: &str, args: &[&str], pty: bool) -> StartIntent {
 
 fn real_log_project(marker_file: &std::path::Path) -> EffectiveProject {
     EffectiveProject::new(vec![ProcessSpec {
+        after_stop: None,
         name: "api".to_string(),
         kind: ProcessKind::Service,
         enabled: Enabled::Yes,

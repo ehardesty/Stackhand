@@ -38,6 +38,7 @@ pub struct OutputPressureReport {
 /// One noisy pipe Process: `yes` floods stdout until the Run stops.
 fn noisy_process(name: &str) -> ProcessSpec {
     ProcessSpec {
+        after_stop: None,
         name: name.to_string(),
         kind: ProcessKind::Service,
         enabled: Enabled::Yes,
@@ -62,6 +63,7 @@ fn noisy_process(name: &str) -> ProcessSpec {
 /// One quiet pipe Service that a command can target while the noise runs.
 fn quiet_process(name: &str, autostart: bool) -> ProcessSpec {
     ProcessSpec {
+        after_stop: None,
         name: name.to_string(),
         kind: ProcessKind::Service,
         enabled: Enabled::Yes,

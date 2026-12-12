@@ -159,6 +159,12 @@ fn check(probe: &mut Value, vars: &Values) -> Result<(), String> {
 
 pub(super) fn expand_process(process: &mut Value, vars: &Values) -> Result<(), String> {
     command(process, vars)?;
+    if let Some(hook) = process
+        .get_mut("hooks")
+        .and_then(|h| h.get_mut("after_stop"))
+    {
+        command(hook, vars).map_err(|error| format!("hooks.after_stop.{error}"))?;
+    }
     if let Some(profiles) = process.get_mut("profiles").and_then(Value::as_mapping_mut) {
         for (key, patch) in profiles {
             command(patch, vars)

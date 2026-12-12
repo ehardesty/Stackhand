@@ -207,6 +207,7 @@ pub(super) struct ProcessFile {
     pub(super) ready: Option<ReadinessFile>,
     pub(super) liveness: Option<ReadinessFile>,
     pub(super) restart: Option<RestartFile>,
+    pub(super) hooks: Option<super::hooks::HooksFile>,
     pub(super) command: Option<CommandFile>,
     pub(super) shell: Option<String>,
 }

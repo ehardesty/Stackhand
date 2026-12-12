@@ -94,6 +94,7 @@ fn all_readiness_uses_real_tcp_and_http_children_for_failure_and_recovery() {
 #[cfg(unix)]
 fn readiness_test_process(tcp_port: u16, http_port: u16) -> ProcessSpec {
     ProcessSpec {
+        after_stop: None,
         name: "mixed".into(),
         kind: ProcessKind::Service,
         enabled: Enabled::Yes,
@@ -151,6 +152,7 @@ fn exec_service(
     env: Vec<(String, String)>,
 ) -> ProcessSpec {
     ProcessSpec {
+        after_stop: None,
         name: name.into(),
         kind: ProcessKind::Service,
         enabled: Enabled::Yes,
@@ -560,6 +562,7 @@ fn startup_timeout_confirms_real_process_tree_cleanup() {
         .expect("local address is available")
         .port();
     let process = ProcessSpec {
+        after_stop: None,
         name: "slow".into(),
         kind: ProcessKind::Service,
         enabled: Enabled::Yes,

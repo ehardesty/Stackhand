@@ -255,6 +255,16 @@ pub struct DependencySpec {
     pub condition: DependencyCondition,
 }
 
+/// A bounded cleanup command captured with its Run.
+#[derive(Clone, Debug)]
+pub struct AfterStop {
+    pub command: CommandForm,
+    pub working_dir: Option<PathBuf>,
+    pub environment: std::collections::BTreeMap<String, Option<String>>,
+    pub success_exit_codes: Vec<i32>,
+    pub timeout: Duration,
+}
+
 /// One configured Process as it will actually run.
 #[derive(Clone, Debug)]
 pub struct ProcessSpec {
@@ -286,6 +296,7 @@ pub struct ProcessSpec {
     /// ready. Valid on Services only; configuration validation rejects it on
     /// One-shots.
     pub liveness: Option<LivenessConfig>,
+    pub after_stop: Option<AfterStop>,
     /// Policy for restarting a failed or unexpectedly ended Run.
     pub restart: RestartConfig,
 }

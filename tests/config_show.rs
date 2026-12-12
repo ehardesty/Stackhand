@@ -467,3 +467,46 @@ processes:
     assert!(!text.contains("hidden-") && !text.contains("49123"));
     fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn cleanup_is_redacted_bounded_and_cannot_be_replaced_by_a_profile() {
+    let root = unique_directory("cleanup");
+    let path = root.join("stackhand.yaml");
+    let config = r#"
+version: 1
+variables: {slot: "two words"}
+processes:
+  app:
+    command: [server]
+    hooks:
+      after_stop:
+        command: [release, "${vars.slot}"]
+        environment: {SECRET: hidden-token, HOME: null}
+        timeout: 1m
+"#;
+    fs::write(&path, config).unwrap();
+    let shown = run_show(&root, None, None);
+    let yaml = effective_yaml(&shown);
+    let hook = &yaml["processes"]["app"]["hooks"]["after_stop"];
+    assert_eq!(hook["command"][1], "two words");
+    assert_eq!(hook["environment"]["SECRET"], "<redacted>");
+    assert!(!String::from_utf8_lossy(&shown.stdout).contains("hidden-token"));
+    for (invalid, reason) in [
+        (config.replace("1m", "61s"), "timeout"),
+        (config.replace("1m", "0s"), "timeout"),
+        (
+            format!(
+                "{config}    profiles:\n      bad: {{hooks: {{after_stop: {{shell: echo}}}}}}\n"
+            ),
+            "cannot change field 'hooks'",
+        ),
+    ] {
+        fs::write(&path, invalid).unwrap();
+        let error = run_show(&root, None, None);
+        assert!(
+            !error.status.success() && String::from_utf8_lossy(&error.stderr).contains(reason),
+            "{error:?}"
+        );
+    }
+    fs::remove_dir_all(root).unwrap();
+}

@@ -27,6 +27,7 @@ fn service(name: &str) -> ProcessSpec {
 
 fn simple(name: &str, kind: ProcessKind, enabled: Enabled, autostart: Autostart) -> ProcessSpec {
     ProcessSpec {
+        after_stop: None,
         name: name.to_string(),
         kind,
         enabled,

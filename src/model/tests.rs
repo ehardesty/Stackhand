@@ -2,6 +2,7 @@ use super::*;
 
 fn bare(name: &str) -> ProcessSpec {
     ProcessSpec {
+        after_stop: None,
         name: name.to_string(),
         kind: ProcessKind::Service,
         enabled: Enabled::Yes,

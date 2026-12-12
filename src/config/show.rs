@@ -147,6 +147,35 @@ fn process_value(process: &ProcessSpec) -> Value {
     if let Some(liveness) = &process.liveness {
         insert(&mut map, "liveness", liveness_value(liveness));
     }
+    if let Some(hook) = &process.after_stop {
+        let mut body = Mapping::new();
+        insert_command(&mut body, &hook.command);
+        if let Some(cwd) = &hook.working_dir {
+            insert(&mut body, "cwd", path(cwd));
+        }
+        let mut environment = Mapping::new();
+        for (key, value) in &hook.environment {
+            insert(
+                &mut environment,
+                key,
+                if value.is_some() {
+                    string(REDACTED_VALUE)
+                } else {
+                    Value::Null
+                },
+            );
+        }
+        insert(&mut body, "environment", Value::Mapping(environment));
+        insert(&mut body, "timeout", duration(hook.timeout));
+        insert(
+            &mut body,
+            "success_exit_codes",
+            Value::Sequence(hook.success_exit_codes.iter().map(|v| number(*v)).collect()),
+        );
+        let mut hooks = Mapping::new();
+        insert(&mut hooks, "after_stop", Value::Mapping(body));
+        insert(&mut map, "hooks", Value::Mapping(hooks));
+    }
     insert(&mut map, "restart", restart_value(&process.restart));
     insert_command(&mut map, &process.command);
     Value::Mapping(map)

@@ -8,6 +8,7 @@ mod diagnostics;
 mod env;
 mod explain;
 mod file;
+mod hooks;
 mod paths;
 mod profile;
 mod readiness;

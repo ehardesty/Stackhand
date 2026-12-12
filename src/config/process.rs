@@ -369,6 +369,7 @@ fn build_spec(
     Ok(BuiltProcess {
         sources: environment.sources,
         spec: ProcessSpec {
+            after_stop: hooks::build(&name, process.hooks.as_ref(), base_dir)?,
             name,
             kind,
             enabled: Enabled::flag(process.enabled.unwrap_or(true)),
